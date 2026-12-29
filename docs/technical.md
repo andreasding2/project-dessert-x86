@@ -113,9 +113,10 @@ takes their services out of Android's lists or puts something else there:
 
 ### Root for apps
 
-[KernelSU](https://github.com/tiann/KernelSU) is part of the kernel. Its app is installed at the first start and decides which apps may
-use `su`. The kernel only listens to the app from KernelSU's own releases, by its signature, so one from Google Play does not work.
-`KSU_MANAGER=0` leaves the app out. Since Linux 6.9 system calls no longer go through a table that could be changed; KernelSU then
+[BakaSU](https://github.com/Baka-SU/BakaSU) (a KernelSU fork with multi-manager support) is part of the kernel. Its manager APK (`com.resukisu.resukisu`)
+is installed at the first start and decides which apps may use `su`, with `lib/x86_64/libksud.so` extracted directly from the APK.
+With `CONFIG_KSU_MULTI_MANAGER_SUPPORT=y`, the kernel accepts BakaSU, official KernelSU, and KOWSU manager signatures.
+`KSU_MANAGER=0` leaves the app out. Since Linux 6.9 system calls no longer go through a table that could be changed; BakaSU then
 changes the code that chooses (`CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER`).
 
 ## Tested laptops

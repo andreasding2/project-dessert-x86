@@ -6,7 +6,7 @@
 # About 2.5 GB of downloads. The volume then has
 #   /build/kernel-COMMIT.tar.zst     the kernel as Google has it; kernel/build_kernel.sh unpacks and patches it for every build
 #   /build/inputs/clang-...          the compiler
-#   /build/inputs/KernelSU           its git checkout
+#   /build/inputs/BakaSU             its git checkout (full history)
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 . "$ROOT/kernel/sources.env"
@@ -42,12 +42,17 @@ else
   tar -C "$DL/clang" --exclude="$CLANG/"{android_libc++,musl,python3,runtimes_ndk_cxx} -c "$CLANG" | box "mkdir -p /build/inputs && tar -C /build/inputs -x --no-same-owner"
 fi
 
-if have inputs/KernelSU/kernel/Kbuild; then
-  echo "KernelSU: there"
+if have inputs/BakaSU/kernel/Kbuild; then
+  echo "BakaSU: there"
 else
-  echo "KernelSU: $KSU_GIT $KSU_TAG"
-  [ -d "$DL/KernelSU" ] || git clone -q "$KSU_GIT" "$DL/KernelSU"
-  git -C "$DL/KernelSU" checkout -q "$KSU_TAG"
-  tar -C "$DL" -c KernelSU | box "mkdir -p /build/inputs && tar -C /build/inputs -x --no-same-owner"
+  echo "BakaSU: $KSU_GIT $KSU_TAG"
+  if [ -d "$DL/BakaSU" ]; then
+    git -C "$DL/BakaSU" remote set-url origin "$KSU_GIT"
+    git -C "$DL/BakaSU" fetch --tags -q origin
+  else
+    git clone -q "$KSU_GIT" "$DL/BakaSU"
+  fi
+  git -C "$DL/BakaSU" checkout -q "$KSU_TAG"
+  tar -C "$DL" -c BakaSU | box "mkdir -p /build/inputs && tar -C /build/inputs -x --no-same-owner"
 fi
 echo "ready: kernel/build_kernel.sh"

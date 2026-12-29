@@ -12,8 +12,8 @@ kmake() { make -C $SRC O=$OUT ARCH=x86_64 LLVM="$CC_DIR/" CC="$CC_DIR/clang-22" 
 option() { $SRC/scripts/config --file $OUT/.config "$@"; }
 
 [ -x "$CC_DIR/clang-22" ] || { echo "no compiler in $CC_DIR (kernel/fetch_kernel_sources.sh)" >&2; exit 1; }
-# KernelSU asks its own git checkout for its version, and git refuses one that belongs to another user
-git config --global --add safe.directory /build/inputs/KernelSU
+# BakaSU asks its own git checkout for its version, and git refuses one that belongs to another user
+git config --global --add safe.directory /build/inputs/BakaSU
 
 step "source"
 rm -rf /build/src.new

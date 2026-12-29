@@ -312,12 +312,12 @@ def ashmem():
 def kernelsu():
     """KernelSU inside the kernel instead of as a module. Its sources stay in their git checkout next to the tree: the version number the
     manager app checks is the number of commits there."""
-    source = TREE.parent / 'inputs/KernelSU/kernel'
+    source = TREE.parent / 'inputs/BakaSU/kernel'
     link = TREE / 'drivers/kernelsu'
     if not (source / 'Kbuild').exists():
-        sys.exit(f'small_changes: no KernelSU in {source} (kernel/fetch_kernel_sources.sh)')
+        sys.exit(f'small_changes: no BakaSU in {source} (kernel/fetch_kernel_sources.sh)')
     link.unlink(missing_ok=True)
-    link.symlink_to('../../inputs/KernelSU/kernel')
+    link.symlink_to('../../inputs/BakaSU/kernel')
     makefile = TREE / 'drivers/Makefile'
     makefile.write_text(makefile.read_text() + '\n# dessert: kernel/small_changes.py\nobj-$(CONFIG_KSU)\t\t+= kernelsu/\n')
     kconfig = TREE / 'drivers/Kconfig'
@@ -331,7 +331,9 @@ def kernelsu():
     kbuild = source / 'Kbuild'
     begin, end = '# dessert: options (begin)\n', '# dessert: options (end)\n'
     lines = ''.join(f'ccflags-$({name}) += -D{name}=1\n' for name in (
-        'CONFIG_KSU_DEBUG', 'CONFIG_KSU_DISABLE_MANAGER', 'CONFIG_KSU_DISABLE_POLICY', 'CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER'))
+        'CONFIG_KSU_DEBUG', 'CONFIG_KSU_DISABLE_MANAGER', 'CONFIG_KSU_DISABLE_POLICY',
+        'CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER', 'CONFIG_KSU_MULTI_MANAGER_SUPPORT',
+        'CONFIG_KSU_TRACEPOINT_HOOK', 'CONFIG_KSU_MANUAL_HOOK', 'CONFIG_KSU_SUSFS'))
     text = kbuild.read_text()
     for b, e in ((begin, end), ('# dessert: in-tree build (begin)\n', '# dessert: in-tree build (end)\n')):     # an earlier run's lines
         if b in text:

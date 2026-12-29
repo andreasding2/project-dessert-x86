@@ -254,7 +254,7 @@ Also used, with thanks:
 - Kernel patches (GPL-2.0, like the kernel): [linux-surface](https://github.com/linux-surface/linux-surface), Dusteh (Surface Pro 8), and [vitovt](https://github.com/vitovt/dell-5290-camera-kernel) and Thierry Chatard for the Latitude 5290's cameras
 - [alsa-ucm-conf](https://github.com/alsa-project/alsa-ucm-conf) (BSD-3-Clause): how sound chips are connected
 - [eSpeak NG](https://github.com/espeak-ng/espeak-ng) and [espeakup](https://github.com/linux-speakup/espeakup) (GPL-3.0): the voice of the screen reader at the start
-- [KernelSU](https://github.com/tiann/KernelSU): root for apps
+- [BakaSU](https://github.com/Baka-SU/BakaSU): root for apps (KernelSU fork)
 - [rEFInd](https://www.rodsbooks.com/refind/) by Roderick W. Smith: the startup menu
 - Intel: the [IPU6 camera HAL](https://github.com/intel/ipu6-camera-hal) (Apache-2.0), [camera libraries and firmware](https://github.com/intel/ipu6-camera-bins) and the [PSYS driver](https://github.com/intel/ipu6-drivers)
 - Google: Googlebook OS itself, and BoringSSL, which we build from Google's source

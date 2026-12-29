@@ -17,7 +17,7 @@ mkdir -p "$T/stick/ksu" "$T/bin"
 echo daemon > "$T/stick/ksu/ksud"; echo app-1 > "$T/stick/ksu/manager.apk"
 sed -e "s,^G=.*,G=$T/stick," -e "s,/data/,$T/data/,g" usb/ksu/install.sh > "$T/install.sh"
 check "install.sh: shell syntax" sh -n usb/ksu/install.sh
-printf '#!/bin/sh\necho "KernelSU: version 1"\n' > "$T/bin/dmesg"
+printf '#!/bin/sh\necho "BakaSU: Initialized with driver version: 35341"\n' > "$T/bin/dmesg"
 cat > "$T/bin/pm" <<PM
 #!/bin/sh
 echo "\$*" >> $T/calls
@@ -56,9 +56,9 @@ start; check "another failure is tried again" installs 1
 rm "$T/installed" "$T/data/adb/ksud"; echo Success > "$T/answer"; start 0
 check "KSU_MANAGER=0: no app, no ksud" test ! -s "$T/calls" -a ! -e "$T/data/adb/ksud"
 check "KSU_MANAGER=0: the log says so" log "KSU_MANAGER=0"
-check "the log has the kernel's line" log "KernelSU: version 1"
+check "the log has the kernel's line" log "BakaSU: Initialized with driver version: 35341"
 
-# --- the app's signature: kernel/manager/apk_sign.c wants a certificate of 827 bytes with this SHA-256 ---
+# --- the app's signature: BakaSU kernel/manager/manager_sign.h wants 0x377 (887 bytes) with this SHA-256 ---
 if [ -f usb/ksu/manager.apk ]; then
   check "manager.apk has the certificate the kernel wants" python3 - usb/ksu/manager.apk <<'P'
 import hashlib, struct, sys
@@ -76,7 +76,7 @@ def first(b):      # the first of the pieces in b, each with its length in front
 signer = first(first(scheme[0x7109871A])[0])[0]                                    # APK Signature Scheme v2: signers > signer
 digests, rest = first(first(signer)[0])                                          # > signed data: digests, certificates
 certificate = first(first(rest)[0])[0]
-sys.exit((len(certificate), hashlib.sha256(certificate).hexdigest()) != (827, 'c371061b19d8c7d7d6133c6a9bafe198fa944e50c1b31c9d8daa8d7f1fc2d2d6'))
+sys.exit((len(certificate), hashlib.sha256(certificate).hexdigest()) != (887, 'd3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64'))
 P
 else
   echo "skip manager.apk is not here (build.sh fetches it)"
@@ -87,7 +87,7 @@ check "hook.sh has the service" grep -q '^service dessert_ksu ' usb/hook.sh
 check "hook.sh starts it twice" test "$(grep -c 'start dessert_ksu' usb/hook.sh)" = 2
 check "kernel: KernelSU is a needed option" grep -Eq '^y: .*!KSU( |$)' kernel/options.txt
 check "kernel: with its way into the system calls of x86-64" grep -Eq '^y: .*KSU_X86_PATCH_SYSCALL_DISPATCHER' kernel/options.txt
-check "kernel: its sources are put into the tree" grep -q inputs/KernelSU kernel/small_changes.py
+check "kernel: its sources are put into the tree" grep -q inputs/BakaSU kernel/small_changes.py
 
 echo "$failed failed"
 [ $failed = 0 ] && echo KSU_TEST_PASS

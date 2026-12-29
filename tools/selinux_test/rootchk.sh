@@ -1,7 +1,7 @@
 # Root (KernelSU) and what a broken app can reach; runs in Android's root shell. Test only (tools/qemu_selinux_test.py).
 [ -f /data/local/tmp/as ] || { cp /data/local/tmp/as.bin /data/local/tmp/as; chmod 755 /data/local/tmp/as; }
 B=/postinstall/busybox; H=/data/local/tmp/as
-U=$(/system/bin/pm list packages -U me.weishu.kernelsu | sed 's/.*uid://;s/,.*//'); L=$(/system/bin/pm path me.weishu.kernelsu | sed 's/package://;s/base.apk//;q')
+U=$(/system/bin/pm list packages -U com.resukisu.resukisu | sed 's/.*uid://;s/,.*//'); L=$(/system/bin/pm path com.resukisu.resukisu | sed 's/package://;s/base.apk//;q')
 K=$(find $L -name 'libksud.so' | head -1); echo "$(/system/bin/getenforce) manager $U $K"
 A=u:r:untrusted_app:s0:c1,c257,c512,c768
 cat > /data/local/tmp/r.sh <<'X'

@@ -106,10 +106,10 @@ FW=dessert86-firmware-9a2a3333-sof2026.09.2-r8.tar.xz;      FW_SHA=3143401b43f91
 # Intel IPU6 camera firmware (not in the firmware tarball above): same pin as tools/fetch_firmware.py and check_camera_payload.sh.
 CAM_FW_URL=https://raw.githubusercontent.com/intel/ipu6-camera-bins/30e87664829782811a765b0ca9eea3a878a7ff29/lib/firmware/intel/ipu/ipu6_fw.bin
 CAM_FW_SHA=70cbe88d075dc03938a94a897912409c5fdd56dc987b3db2a9a2a867bb2f5f99
-# Root for apps: KernelSU's app and helper. Only the app from KernelSU's own releases: the kernel checks who signed it
-REL_KSU=https://github.com/tiann/KernelSU/releases/download/v3.3.2
-KSU_APK=KernelSU_v3.3.2_32767-release.apk;                  KSU_APK_SHA=6ec8cf9be90b88328e9298702b43be42c1d12f8843c34dddf8de6bee38115790
-KSUD=ksud-x86_64-linux-android;                             KSUD_SHA=efe250dcf0bd2db4b49dcc376bfed343f1a0116d047a8ec621ee782f5a5651c1
+# Root for apps: BakaSU manager APK and bundled libksud.so (no standalone ksud asset in BakaSU releases).
+REL_KSU=https://github.com/Baka-SU/BakaSU/releases/download/v1.0.0
+KSU_APK=BakaSU_v1.0.0_35341-x86_64-release.apk;             KSU_APK_SHA=4bf6431c128b5cfee6df80bb5c1c71109ff4a8832f9321fbd26b01be4db24416
+KSUD=lib/x86_64/libksud.so;                                 KSUD_SHA=6d04fdfb273b62e302e1d23f38f060aa447ed7236eb75f5b587ec7bfc5218c99
 # The Dessert Toolbox app (updater-app/, signed with the project's key, so only the maintainer can build it): without it an install gets no
 # updates. A usb/dessert86-updater.apk built here (updater-app/build.sh) is used as it is; a new app version = a new dessert-toolbox-rN release
 # and these pins (tools/publish_system_update.sh warns when the app it publishes is not the pinned one).
@@ -205,7 +205,7 @@ have_fw || need "$FW: firmware (98 MB)"
 have_swr || need "$SWR: drawing without a graphics driver (6 MB)"
 have_radv || need "$RADV: graphics and video driver for AMD (4 MB)"
 have_hasvk || need "$HASVK: graphics driver for 4th and 5th gen Intel (4 MB)"
-have_ksu || need "$KSU_APK and $KSUD: root for apps (21 MB, from KernelSU on GitHub)"
+have_ksu || need "$KSU_APK (includes $KSUD): root for apps (11 MB, from BakaSU on GitHub)"
 [ -s usb/ipu6pub/root.tgz ] || need "$CAMPACK: Intel's camera software (30 MB)"
 [ -s usb/dessert86-updater.apk ] || need "$TOOLBOX_APK: the Dessert Toolbox app (0.4 MB)"
 if [ -n "$NEED" ]; then
@@ -278,7 +278,16 @@ have_radv || optional "$REL_RADV" "$RADV" "$RADV_SHA" usb "on AMD the processor 
 have_hasvk || optional "$REL_HASVK" "$HASVK" "$HASVK_SHA" usb "on 4th and 5th gen Intel the processor draws, which is slow"
 if ! have_ksu; then
   fetch "$REL_KSU/$KSU_APK" usb/ksu/manager.apk "$KSU_APK_SHA"
-  fetch "$REL_KSU/$KSUD" usb/ksu/ksud "$KSUD_SHA"
+  python3 - usb/ksu/manager.apk "$KSUD" usb/ksu/ksud "$KSUD_SHA" <<'EXTRACT_KSUD' || die "could not extract $KSUD from $KSU_APK"
+import hashlib, sys, zipfile
+apk, entry, out, want = sys.argv[1:5]
+with zipfile.ZipFile(apk) as z:
+    data = z.read(entry)
+got = hashlib.sha256(data).hexdigest()
+if got != want:
+    sys.exit(f"checksum mismatch for {entry}: got {got}, expected {want}")
+open(out, "wb").write(data)
+EXTRACT_KSUD
   chmod 755 usb/ksu/ksud
 fi
 if [ ! -s usb/dessert86-updater.apk ]; then

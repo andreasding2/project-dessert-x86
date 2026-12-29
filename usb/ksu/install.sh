@@ -8,7 +8,7 @@
 # Test: tools/test_ksu.sh
 G=/postinstall/dessert
 N=$1
-APP=me.weishu.kernelsu
+APP=com.resukisu.resukisu
 MARK=/data/adb/dessert-ksu-manager.sha256      # checksum of the APK that was installed last
 mkdir -p $G/logs/boot-$N /data/local/tmp
 exec > $G/logs/boot-$N/ksu.txt 2>&1
@@ -39,4 +39,4 @@ else
   put_daemon
   put_manager
 fi
-echo "kernel: $(dmesg 2>/dev/null | grep -iE 'kernelsu|ksu' | head -n 3)"
+echo "kernel: $(dmesg 2>/dev/null | grep -iE 'bakasu|kernelsu|ksu' | head -n 3)"

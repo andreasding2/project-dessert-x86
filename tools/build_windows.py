@@ -18,7 +18,7 @@ Not available here (they need docker or Linux disk tools; use ./build.sh on Linu
 --dualboot, the experimental sensor sub-HAL, and rebuilding the fingerprint HAL (the committed usb/dessert_fp is used).
 Needs: Python 3.8+ (python.org), about 35 GB free disk. Flash the result with balenaEtcher or, on Windows, Rufus (DD mode).
 """
-import argparse, datetime, hashlib, lzma, os, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request
+import argparse, datetime, hashlib, lzma, os, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -690,7 +690,7 @@ def main():
     if not have_hasvk:
         need.append("%s (Vulkan driver for 4th/5th gen Intel graphics, hasvk, 4 MB, from this project's GitHub release)" % pins['HASVK'])
     if not have_ksu:
-        need.append('%s + %s (19 MB, from the KernelSU release on GitHub)' % (pins['KSU_APK'], pins['KSUD']))
+        need.append('%s (includes %s, 11 MB, from the BakaSU release on GitHub)' % (pins['KSU_APK'], pins['KSUD']))
     if not have_toolbox:
         need.append("%s (the Dessert Toolbox app, 0.4 MB, from this project's GitHub release)" % pins['TOOLBOX_APK'])
     if need:
@@ -797,10 +797,21 @@ def main():
     else:
         print('    Vulkan driver for 4th/5th gen Intel (hasvk): present')
     if not have_ksu:
-        fetch('%s/%s' % (pins['REL_KSU'], pins['KSU_APK']), os.path.join(usb, 'ksu', 'manager.apk'), pins['KSU_APK_SHA'])
-        fetch('%s/%s' % (pins['REL_KSU'], pins['KSUD']), os.path.join(usb, 'ksu', 'ksud'), pins['KSUD_SHA'])
+        apk_path = os.path.join(usb, 'ksu', 'manager.apk')
+        ksud_path = os.path.join(usb, 'ksu', 'ksud')
+        fetch('%s/%s' % (pins['REL_KSU'], pins['KSU_APK']), apk_path, pins['KSU_APK_SHA'])
+        with zipfile.ZipFile(apk_path) as zf:
+            data = zf.read(pins['KSUD'])
+        if hashlib.sha256(data).hexdigest() != pins['KSUD_SHA']:
+            die('checksum mismatch for %s inside %s' % (pins['KSUD'], pins['KSU_APK']))
+        with open(ksud_path, 'wb') as f:
+            f.write(data)
+        try:
+            os.chmod(ksud_path, 0o755)
+        except OSError:
+            pass
     else:
-        print('    KernelSU manager + ksud: present')
+        print('    BakaSU manager + ksud: present')
     if not have_toolbox:
         fetch('%s/%s' % (pins['REL_TOOLBOX'], pins['TOOLBOX_APK']), toolbox, pins['TOOLBOX_SHA'])
     else:

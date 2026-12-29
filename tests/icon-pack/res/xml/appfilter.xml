@@ -15,7 +15,7 @@
   <item component="ComponentInfo{com.google.android.apps.docs/com.google.android.apps.docs.app.NewMainProxyActivity}" drawable="star"/>
   <item component="ComponentInfo{com.google.android.keep/com.google.android.keep.activities.BrowseActivity}" drawable="missing_picture"/>
   <item component="ComponentInfo{org.dessert86.updater/org.dessert86.updater.LauncherEntry}" drawable="disc"/>
-  <item component="ComponentInfo{me.weishu.kernelsu/me.weishu.kernelsu.ui.MainActivity}" drawable="adaptive"/>
+  <item component="ComponentInfo{com.resukisu.resukisu/org.bakasu.bakasu.ui.MainActivity}" drawable="adaptive"/>
   <item component="ComponentInfo{org.dessert86.keytest/org.dessert86.keytest.MainActivity}" drawable="disc"/>
   <item component="nonsense" drawable="disc"/>
   <calendar component="ComponentInfo{a/b}" prefix="c_"/>
