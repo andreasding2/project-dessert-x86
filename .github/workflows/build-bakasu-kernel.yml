@@ -40,6 +40,10 @@ jobs:
           ./kernel/fetch_kernel_sources.sh
           rm -rf build/dl
 
+      - name: Fetch static busybox for stage0 initramfs
+        run: |
+          sh tools/fetch_busybox.sh
+
       - name: Build BOOTX64.EFI, modules, and out-of-tree kmods
         run: |
           ./kernel/build_kernel.sh
