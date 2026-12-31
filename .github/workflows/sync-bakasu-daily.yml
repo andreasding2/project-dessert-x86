@@ -104,6 +104,9 @@ jobs:
           chmod +x kernel/fetch_kernel_sources.sh kernel/build_kernel.sh kernel/build_in_container.sh kernel/patch_tree.sh
           ./kernel/fetch_kernel_sources.sh
           rm -rf build/dl
+          mkdir -p build/intel
+          [ -d build/intel/ipu6-drivers ] || git clone https://github.com/intel/ipu6-drivers.git build/intel/ipu6-drivers
+          git -C build/intel/ipu6-drivers checkout e52f5e8
           sh tools/fetch_busybox.sh
           ./kernel/build_kernel.sh
 
