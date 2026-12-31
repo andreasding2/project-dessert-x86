@@ -160,7 +160,7 @@ on others). Choose the USB stick (UEFI). The Project Dessert menu offers:
 | ✅ | Front and rear cameras | Latitude 7320 Detachable, through Intel's camera HAL. USB webcams everywhere, the laptop's own one as front camera |
 | 🟡 | Microsoft Surface | Touchscreen and pen on Pro 8/9, battery health on Pro 7+ and Laptop 3+, Pro 4 Wi-Fi. Temperatures and fan speed on Laptop Go, Laptop 4 (Intel) and Pro 8, temperatures on Pro 7+. Since kernel #136, from linux-surface and not yet tried on one: touch on Pro 4, Book, Book 2, the touchpad of Laptop Studio 2, touchpad and keys of the AMD Laptop 4, Type Cover folded back, switching off on Pro 9, Laptop 5 and Laptop Studio 2. Surface Laptop 7 partly works |
 | 🟡 | Chromebooks (MrChromebox) | Keyboard backlight, tablet-mode switch, auto-rotation on convertibles (kernel #90); the Latitude 7410 Chromebook's motion sensors, not tested on one yet |
-| ✅ | Root for apps (KernelSU) | Granted per app in the KernelSU manager |
+| ✅ | Root for apps (BakaSU) | Granted per app in the BakaSU manager |
 | 🟡 | Screen reader from the first screen | TalkBack works in Android; the spoken boot menu and installer are built in, not yet confirmed on hardware |
 | 🟡 | Private Space and app cloning | Android's second-profile features, switched on |
 | 🟡 | Night Light, ARM-only games | Built in, not yet confirmed on hardware |
@@ -254,7 +254,7 @@ Also used, with thanks:
 - Kernel patches (GPL-2.0, like the kernel): [linux-surface](https://github.com/linux-surface/linux-surface), Dusteh (Surface Pro 8), and [vitovt](https://github.com/vitovt/dell-5290-camera-kernel) and Thierry Chatard for the Latitude 5290's cameras
 - [alsa-ucm-conf](https://github.com/alsa-project/alsa-ucm-conf) (BSD-3-Clause): how sound chips are connected
 - [eSpeak NG](https://github.com/espeak-ng/espeak-ng) and [espeakup](https://github.com/linux-speakup/espeakup) (GPL-3.0): the voice of the screen reader at the start
-- [KernelSU](https://github.com/tiann/KernelSU): root for apps
+- [BakaSU](https://github.com/Baka-SU/BakaSU): root for apps (KernelSU fork)
 - [rEFInd](https://www.rodsbooks.com/refind/) by Roderick W. Smith: the startup menu
 - Intel: the [IPU6 camera HAL](https://github.com/intel/ipu6-camera-hal) (Apache-2.0), [camera libraries and firmware](https://github.com/intel/ipu6-camera-bins) and the [PSYS driver](https://github.com/intel/ipu6-drivers)
 - Google: Googlebook OS itself, and BoringSSL, which we build from Google's source
