@@ -23,12 +23,12 @@ in `dessert/sysupdate.pub`. An install gets both from the stick (install or menu
 Get the bundle onto DESSERTSYS in one of these ways. All of them only put files into `dessert/update.inbox/` on DESSERTSYS:
 
 1. **The Dessert Toolbox app, from GitHub** (the usual way). After each start it looks for a published update and shows a
-   notification "Project Dessert x86 update N available". Open the app, tap **Download and install**, then **Restart now** when it says the update
+   notifi  cation "Project Dessert x86 update N available". Open the app, tap **Download and install**, then **Restart now** when it says the update
    is ready. Details: [The app](#the-app).
 2. **The app, from a folder** you copied to the laptop yourself (for example to Downloads): Choose update folder, Copy this folder to
    the system, Restart now.
 3. **From Windows** (dual-boot): DESSERTSYS has a drive letter. Copy the whole `dessert86-update-...` folder into `dessert\update.inbox\`.
-4. **From a root shell in Project Dessert x86** (KernelSU):
+4. **From a root shell in Project Dessert x86** (BakaSU):
    `su -c "/postinstall/busybox sh /postinstall/dessert/sysupdate.sh stage /sdcard/Download/dessert86-update-..."`
    (`stage` also takes the bundle as one `.tar`; `cancel` removes waiting bundles; `status` shows the state).
 
@@ -526,7 +526,7 @@ update's state, backups and kernel copy, and copies the stick's `system.manifest
 * **The code that undoes a switch is the code that started it** (`update/engine.sh`), not a possibly broken new `sysupdate.sh`.
 * **The engine runs as its own process with `env -i`**, not sourced into stage0. It may exit freely, and the kernel command line
   cannot inject settings.
-* **The app is installed like the KernelSU manager** (`pm install` at boot), not bound in as a privileged app. Privileged status gives
+* **The app is installed like the BakaSU manager** (`pm install` at boot), not bound in as a privileged app. Privileged status gives
   nothing while SELinux is permissive (the default) and the app is not trusted anyway, and overlaying Google's read-only `priv-app` folders is fragile.
 * **The root service copies through checked file descriptors and checks the signature first**, so it cannot be turned into a way to
   copy private files to the world-readable DESSERTSYS.
