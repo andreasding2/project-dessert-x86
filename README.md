@@ -160,7 +160,7 @@ on others). Choose the USB stick (UEFI). The Project Dessert menu offers:
 | ✅ | Front and rear cameras | Latitude 7320 Detachable, through Intel's camera HAL. USB webcams everywhere, the laptop's own one as front camera |
 | 🟡 | Microsoft Surface | Touchscreen and pen on Pro 8/9, battery health on Pro 7+ and Laptop 3+, Pro 4 Wi-Fi. Temperatures and fan speed on Laptop Go, Laptop 4 (Intel) and Pro 8, temperatures on Pro 7+. Since kernel #136, from linux-surface and not yet tried on one: touch on Pro 4, Book, Book 2, the touchpad of Laptop Studio 2, touchpad and keys of the AMD Laptop 4, Type Cover folded back, switching off on Pro 9, Laptop 5 and Laptop Studio 2. Surface Laptop 7 partly works |
 | 🟡 | Chromebooks (MrChromebox) | Keyboard backlight, tablet-mode switch, auto-rotation on convertibles (kernel #90); the Latitude 7410 Chromebook's motion sensors, not tested on one yet |
-| ✅ | Root for apps (KernelSU) | Granted per app in the KernelSU manager |
+| ✅ | Root for apps (BakaSU) | Granted per app in the BakaSU manager |
 | 🟡 | Screen reader from the first screen | TalkBack works in Android; the spoken boot menu and installer are built in, not yet confirmed on hardware |
 | 🟡 | Private Space and app cloning | Android's second-profile features, switched on |
 | 🟡 | Night Light, ARM-only games | Built in, not yet confirmed on hardware |
