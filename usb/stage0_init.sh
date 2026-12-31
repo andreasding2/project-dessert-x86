@@ -26,11 +26,13 @@ echo 1 1 1 1 > /proc/sys/kernel/printk      # kernel messages go to the log, not
 
 log() { echo "<7>dessert-stage0: $*" > /dev/kmsg; }
 shell() { # REASON
+  [ ! -f /ui/pid ] || ui_stop      # the graphical menu or installer
   log "shell on the screen: $1 (exit continues the start)"
   setsid cttyhack sh < /dev/tty1 > /dev/tty1 2>&1
 }
 # The start cannot go on: say so on the screen, not only in the log (a reader's photo of 2026-12-27 showed a bare command line).
 why_screen() { # REASON [WHAT TO TRY]
+  [ ! -f /ui/pid ] || ui_stop
   chvt 1 2>/dev/null
   {
     printf '\033[?25h\033[0m\033[2J\033[H\n   Project Dessert x86 cannot start on this computer.\n\n'
@@ -145,6 +147,30 @@ boot_menu() { # SECONDS: sets START
   _last=2; _default=live
   [ -n "$SYS" ] && { _last=3; _default=installed; }
   chvt 1 2>/dev/null
+  graphical_menu "$1" || text_menu "$1"
+  START=$_default
+  case $_key in
+    1) START=live ;;
+    2) START=install ;;
+  esac
+  log "boot menu: '$_key', so $START"
+  # The installer goes on with the same screen; everything else starts on the console.
+  [ ! -f /ui/pid ] || [ $START = install ] || ui_stop
+}
+# With the stick's own installer/ui.sh and dessert-splash, copied to /ui below. Not with the screen reader. Fails: the text menu.
+graphical_menu() { # SECONDS: sets _key
+  [ -f /ui/ui.sh ] && [ ! -f /a11y/active ] && sh -n /ui/ui.sh && . /ui/ui.sh && ui_start /ui/dessert-splash || return 1
+  ui_q menu "Project" "Dessert" "What would you like to do?"
+  ui_item 1 usb "Try it from this USB stick" "Nothing is saved, nothing on the computer changes"
+  ui_item 2 install "Install or update" "Put it on this computer's disk"
+  [ $_last = 3 ] && ui_item 3 play "Start the installed system" "From this computer's disk"
+  ui_set default "$([ $_last = 3 ] && echo 3 || echo 1)"
+  ui_set settle 1                                             # keys left over from the firmware's or another boot menu
+  ui_ask "$1" || return 1
+  _key=$REPLY
+  [ "$_key" != 2 ] || ui_steps "Getting" "ready" "" "Look at this computer"
+}
+text_menu() { # SECONDS: sets _key
   sleep 1
   while read -r -t 1 _key; do :; done < /dev/tty1        # keys left over from the firmware's or another boot menu
   {
@@ -157,12 +183,6 @@ boot_menu() { # SECONDS: sets START
   } > /dev/tty1
   _key=; read -r -t "$1" _key < /dev/tty1
   echo > /dev/tty1
-  START=$_default
-  case $_key in
-    1) START=live ;;
-    2) START=install ;;
-  esac
-  log "boot menu: '$_key', so $START"
 }
 
 START=installed
@@ -183,6 +203,10 @@ if [ -n "$STICK" ]; then
         _speak=$(cfg_value A11Y_MENU_TIMEOUT)
         case $_speak in ''|*[!0-9]*) _speak=60 ;; esac
       fi
+    fi
+    # The graphical menu, from memory too. LEGACY_BOOT_SCREEN=1 in dessert.cfg: text.
+    if [ $START = ask ] && [ "$(cfg_value LEGACY_BOOT_SCREEN)" != 1 ] && [ -f /dessert/dessert/installer/ui.sh ]; then
+      mkdir -p /ui && cp /dessert/dessert/installer/ui.sh /dessert/dessert/installer/bin/dessert-splash /ui/ || rm -rf /ui
     fi
     umount /dessert
   fi

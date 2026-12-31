@@ -1,20 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher icon foreground: a laptop with the Material "sync" arrows on its screen (same shapes as ic_launcher_monochrome).
-     108dp adaptive-icon canvas. The laptop spans 28-80 x 34-69 (52 x 35dp), centred, every corner inside the 66dp safe-zone circle
-     (r 33 around 54,54), so no launcher mask (circle, squircle, rounded square) cuts it.
-     No text, no shadows, no own background: the launcher adds the mask and its own shadow. Colours: values(-night)/ic_launcher_colors.xml. -->
+<!-- Launcher icon foreground: a cupcake whose cup is a toolbox (owner, 2026-12-31). 108dp adaptive-icon canvas; everything is inside the 66dp
+     safe-zone circle, so no launcher mask cuts it. No text, no shadow, no background of its own. Colours: values(-night)/ic_launcher_colors.xml.
+     ic_launcher_monochrome is the same drawing in one colour. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="@color/ic_launcher_body" android:pathData="M37,34 h34 a4,4 0 0 1 4,4 v24 h-42 v-24 a4,4 0 0 1 4,-4 z" />
-    <path android:fillColor="@color/ic_launcher_display" android:pathData="M38,37 h32 a2,2 0 0 1 2,2 v20 h-36 v-20 a2,2 0 0 1 2,-2 z" />
-    <path android:fillColor="@color/ic_launcher_body" android:pathData="M28,63 h52 v2 a4,4 0 0 1 -4,4 h-44 a4,4 0 0 1 -4,-4 z" />
-    <!-- trackpad notch -->
-    <path android:fillColor="@color/ic_launcher_background" android:pathData="M47,63 h14 v1 a1,1 0 0 1 -1,1 h-12 a1,1 0 0 1 -1,-1 z" />
-    <!-- sync arrows, 24 units scaled to 18, centred on the display (54,48) -->
-    <group android:translateX="45" android:translateY="39" android:scaleX="0.75" android:scaleY="0.75">
-        <path android:fillColor="@color/ic_launcher_glyph" android:pathData="M12,4V1L8,5l4,4V6c3.31,0 6,2.69 6,6 0,1.01 -0.25,1.97 -0.7,2.8l1.46,1.46C19.54,15.03 20,13.57 20,12c0,-4.42 -3.58,-8 -8,-8zM12,18c-3.31,0 -6,-2.69 -6,-6 0,-1.01 0.25,-1.97 0.7,-2.8L5.24,7.74C4.46,8.97 4,10.43 4,12c0,4.42 3.58,8 8,8v3l4,-4 -4,-4v3z" />
+    <group android:translateX="54" android:translateY="55" android:scaleX="0.56" android:scaleY="0.56">
+        <path android:fillColor="@color/ic_launcher_box" android:strokeColor="@color/ic_launcher_box_line" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M-34,2 h68 a8,8 0 0 1 8,8 v30 a8,8 0 0 1 -8,8 h-68 a8,8 0 0 1 -8,-8 v-30 a8,8 0 0 1 8,-8 z" />
+        <path android:fillColor="#00000000" android:strokeColor="@color/ic_launcher_box_line" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M-42,22 h84" />
+        <path android:fillColor="@color/ic_launcher_latch" android:strokeColor="@color/ic_launcher_box_line" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M-5,15 h10 a4,4 0 0 1 4,4 v7 a4,4 0 0 1 -4,4 h-10 a4,4 0 0 1 -4,-4 v-7 a4,4 0 0 1 4,-4 z" />
+        <path android:fillColor="@color/ic_launcher_frosting" android:strokeColor="@color/ic_launcher_frosting_line" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M-42,4 C-52,-12 -34,-26 -22,-20 C-22,-40 2,-46 10,-30 C22,-42 44,-30 36,-14 C50,-10 48,6 36,4 z" />
+        <path android:fillColor="@color/ic_launcher_cherry" android:strokeColor="@color/ic_launcher_cherry_line" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6,-53 a9,9 0 1 0 0.01,0 z" />
     </group>
 </vector>

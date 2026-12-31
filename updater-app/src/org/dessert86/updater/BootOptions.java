@@ -29,15 +29,16 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Settings > Experimental > Boot options, and Settings > System flags (the options of the group "System flags"): the dessert.cfg options
+ * A card on the Settings page and one on the Developer settings page (CfgOptions.isDevelopment): the dessert.cfg options
  * tagged with "#@" lines (usb/dessert.cfg, shipped as dessert.cfg.default), read and written through the root service (sysupdate.sh
  * cfg-read / cfg-write, which checks every value again). Design: docs/superpowers/specs/2026-12-02-dessert-cfg-editor-design.md.
  */
 final class BootOptions {
     private final Activity a;
-    /** This card shows the group CfgOptions.FLAGS (the System flags tab); else every other group. */
-    private final boolean flags;
-    private final LinearLayout card, body, restartCard;
+    /** This card shows the options for development; else all the others. */
+    private final boolean dev;
+    final LinearLayout card;
+    private final LinearLayout body, restartCard;
     private final Button save, undo;
     private final TextView msg;
     private CfgOptions.Parsed parsed;
@@ -47,18 +48,14 @@ final class BootOptions {
     private final Set<String> invalid = new HashSet<>();
     private boolean busy;
 
-    static View card(Activity a) { return new BootOptions(a, false).card; }
-    static View flagsCard(Activity a) { return new BootOptions(a, true).card; }
-
-    private BootOptions(Activity a, boolean flags) {
+    BootOptions(Activity a, boolean dev) {
         this.a = a;
-        this.flags = flags;
+        this.dev = dev;
         card = M3.card(a, 24);
-        TextView title = M3.titleLarge(a, flags ? "System flags" : "Boot options");
+        TextView title = M3.titleLarge(a, dev ? "Development options" : "Laptop options");
         title.setPadding(0, 0, 0, M3.dp(a, 4));
         card.addView(title);
-        TextView intro = M3.body(a, flags ? "Hidden Android switches. Changes apply the next time the laptop starts."
-                : "Saved in dessert.cfg on this laptop. Changes apply the next time it starts.");
+        TextView intro = M3.body(a, "Saved in dessert.cfg on this laptop. Changes apply the next time it starts.");
         intro.setPadding(0, 0, 0, M3.dp(a, 8));
         card.addView(intro);
 
@@ -97,16 +94,23 @@ final class BootOptions {
     }
 
     // ---------------------------------------------------------------- loading and drawing
+    /** Reads the options again, unless there are changes that are not saved yet. */
+    void reload() {
+        if (!busy && edits.isEmpty()) load();
+    }
+
     private void load() {
         busy = true;
         refreshButtons();
-        body.removeAllViews();
-        android.widget.ProgressBar pb = M3.progressBar(a);
-        pb.setIndeterminate(true);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, M3.dp(a, 4));
-        plp.setMargins(0, M3.dp(a, 8), 0, M3.dp(a, 8));
-        body.addView(pb, plp);
-        body.addView(M3.bodySmall(a, "Reading the options …"));
+        if (parsed == null) {
+            body.removeAllViews();
+            android.widget.ProgressBar pb = M3.progressBar(a);
+            pb.setIndeterminate(true);
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, M3.dp(a, 4));
+            plp.setMargins(0, M3.dp(a, 8), 0, M3.dp(a, 8));
+            body.addView(pb, plp);
+            body.addView(M3.bodySmall(a, "Reading the options …"));
+        }
         new Thread(() -> {
             String error = null;
             CfgOptions.Parsed p = null;
@@ -125,6 +129,7 @@ final class BootOptions {
                 busy = false;
                 if (err != null) { showOnly(err); return; }
                 if ("none".equals(res.source)) { showOnly(needUpdate()); return; }
+                if (!edits.isEmpty()) { refreshButtons(); return; }   // changed while it was read again
                 parsed = res;
                 draw();
             });
@@ -154,21 +159,19 @@ final class BootOptions {
         invalid.clear();
         Map<String, List<CfgOptions.Option>> groups = new LinkedHashMap<>();
         for (CfgOptions.Option o : parsed.options) {
-            if (!CfgOptions.shown(o, parsed.dmi) || CfgOptions.isFlag(o) != flags) continue;
+            if (!CfgOptions.shown(o, parsed.dmi) || CfgOptions.isDevelopment(o) != dev) continue;
             String g = o.group.isEmpty() ? "Other" : o.group;
             if (!groups.containsKey(g)) groups.put(g, new ArrayList<>());
             groups.get(g).add(o);
         }
-        if (!flags) addRestore();   // (it restores the flags too)
-        if (groups.isEmpty()) body.addView(M3.body(a, flags ? needUpdate() : "There are no boot options for this laptop."));
+        if (!dev) addRestore();   // (it restores all of them)
+        if (groups.isEmpty()) body.addView(M3.body(a, "There are no such options for this laptop."));
         boolean first = true;
         for (Map.Entry<String, List<CfgOptions.Option>> g : groups.entrySet()) {
-            if (!flags) {   // (one group there, named by the card's title)
-                TextView eb = M3.eyebrow(a, g.getKey());
-                eb.setAccessibilityHeading(true);
-                eb.setPadding(0, M3.dp(a, first ? 8 : 24), 0, M3.dp(a, 4));
-                body.addView(eb);
-            }
+            TextView eb = M3.eyebrow(a, g.getKey());
+            eb.setAccessibilityHeading(true);
+            eb.setPadding(0, M3.dp(a, first ? 8 : 24), 0, M3.dp(a, 4));
+            body.addView(eb);
             first = false;
             for (CfgOptions.Option o : g.getValue()) {
                 loaded.put(o.key, CfgOptions.value(parsed, o));

@@ -83,13 +83,18 @@ public class CfgOptionsTest {
         check("check refuses 2 for a switch", CfgOptions.check(c, "2") != null);
 
         CfgOptions.Parsed r = CfgOptions.parse(read(a[1]));
-        check("usb/dessert.cfg: 62 options, none skipped", r.options.size() == 62 && r.skipped.isEmpty());
+        check("usb/dessert.cfg: 64 options, none skipped", r.options.size() == 64 && r.skipped.isEmpty());
+        CfgOptions.Option depth = find(r, "COLOR_DEPTH");
+        check("usb/dessert.cfg: COLOR_DEPTH takes auto, 8 and 10 only", CfgOptions.check(depth, "auto") == null && CfgOptions.check(depth, "8") == null
+                && CfgOptions.check(depth, "10") == null && CfgOptions.check(depth, "12") != null);
         CfgOptions.Option corners = find(r, "ROUND_MAXIMIZED");
         check("maximized corners available on all devices", CfgOptions.shown(corners, "Nocturne")
                 && CfgOptions.shown(corners, "Other") && CfgOptions.shown(corners, ""));
-        int flags = 0;
-        for (CfgOptions.Option o : r.options) if (CfgOptions.isFlag(o)) flags++;
-        check("usb/dessert.cfg: 6 options in the System flags tab, the others under Boot options", flags == 6 && !CfgOptions.isFlag(find(r, "DENSITY")));
+        StringBuilder dev = new StringBuilder();
+        for (CfgOptions.Option o : r.options) if (CfgOptions.isDevelopment(o)) dev.append(o.key).append(' ');
+        check("usb/dessert.cfg: for development: " + dev, dev.toString().split(" ").length == 14 && !CfgOptions.isDevelopment(find(r, "DENSITY"))
+                && CfgOptions.isDevelopment(find(r, "SELINUX_ENFORCE")) && CfgOptions.isDevelopment(find(r, "ZRAM")) && CfgOptions.isDevelopment(find(r, "UI_BLUR"))
+                && !CfgOptions.isDevelopment(find(r, "SPEAKER_PROFILE")));
         CfgOptions.Option tm = find(r, "TABLET_MODE");
         check("shown: Latitude 7320 options only on that laptop", CfgOptions.shown(tm, "Latitude 7320 Detachable")
                 && !CfgOptions.shown(tm, "Other") && CfgOptions.shown(find(r, "ZRAM"), "Other"));

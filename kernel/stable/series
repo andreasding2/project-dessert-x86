@@ -33,7 +33,7 @@
 0021-interconnect-debugfs-replace-writable-string-helper.patch
 0022-drm-dp_mst-ask-a-hub-again-that-did-not-answer.patch
 0023-clk-tps68470-keep-the-I2C-controller-awake.patch
-0024-ASoC-tas2783-ask-for-the-speaker-tuning-of-the-model.patch
+0024-ASoC-tas2783-driver-of-Linux-master-four-speakers.patch
 0025-usb-pci-quirks-ask-only-a-BIOS-that-holds-the-xHCI.patch
 0026-platform-x86-asus-wmi-hotkeys-after-S3.patch
 0027-sound-microphone-and-mute-light-of-three-laptops.patch
@@ -73,10 +73,12 @@
 0061-Input-power-and-volume-buttons-of-AMD-Surfaces.patch
 0062-platform-surface-wait-for-the-interrupt-and-fan-off-in-sleep.patch
 0063-platform-surface-temperatures-and-fans-in-the-base-of-the-Book-3.patch
-0064-mwifiex-pcie-cancel-card-work-before-clearing-the-adapter.patch
+0064-mwifiex-pcie-stop-the-card-work-before-tearing-down.patch
 0065-HID-ipts-no-double-list_del-in-ipts_mei_search.patch
 0066-HID-intel-thc-page-count-when-copying-the-read-buffer.patch
 0067-media-dw9719-wait-for-the-lens-of-the-Surface-Go-2.patch
 0068-HID-surface-ignore-a-stuck-Fn-key.patch
 0069-media-Surface-cameras-daisy-chain-light-gain-infrared.patch
 0070-HID-intel-ish-hid-firmware-by-product-family.patch
+0071-mwifiex-pcie-skip-the-card-work-without-an-adapter.patch
+0072-usb-storage-Super-Top-microSD-reader-short-transfers.patch

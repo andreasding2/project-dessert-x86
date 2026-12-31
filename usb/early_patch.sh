@@ -39,22 +39,39 @@ dessert_sysupdate_stage0() {
   unset _sue _sur
   return 0
 }
-# "Legacy boot screen" off (LEGACY_BOOT_SCREEN=0, Toolbox > Settings > Boot options > Display): a black screen until Android's boot
-# animation. The kernel console already prints nothing here (stage0 sets printk to 1); this hides the cursor and stage0's text.
+# "Start screen" (Toolbox > Settings > Display; LEGACY_BOOT_SCREEN) Dessert, the default since 2026-12-31, or black: no text until Android's
+# boot animation. The kernel console already prints nothing here (stage0 sets printk to 1); this hides the cursor and stage0's text.
 # sysupdate.sh shows its progress screen (installer/bin/dessert-splash) when an update has work to do. A stage0 failure shell still
 # appears on tty1.
 dessert_quiet_console() {
   [ "$$" = 1 ] || return 0
   # From the file, not the variable: dessert.cfg sources this script in its middle, and the Toolbox writes its settings at the end
   # (so the switch never worked for a start until 2026-12-25, issue 168). Same reading as sysupdate.sh.
-  [ "$(sed -n 's/^LEGACY_BOOT_SCREEN=//p' "$G/dessert.cfg" 2>/dev/null | tail -n 1)" = 0 ] || return 0
+  # A USB stick keeps its text unless the file says 0: its menu and the installer (which asks for a serial number) need text and cursor.
+  case "$(sed -n 's/^LEGACY_BOOT_SCREEN=//p' "$G/dessert.cfg" 2>/dev/null | tail -n 1)" in
+    1) return 0 ;; 0|2) ;; *) [ "${FROM:-}" != stick ] || return 0 ;;
+  esac
   echo 0 > /sys/class/graphics/fbcon/cursor_blink 2>/dev/null
   printf '\033[?25l\033[2J\033[H' > /dev/tty1 2>/dev/null
-  log "boot screen: legacy text screen off (LEGACY_BOOT_SCREEN=0)"
+  log "boot screen: legacy text screen off"
+  return 0
+}
+# The Dessert start screen: installer/bin/dessert-splash draws until Android does and ends by itself (tools/bootsplash/dessert_splash.c). It
+# stays when stage0 hands over to Android, so it runs from a copy in memory, and not as a child stage0 could wait for. If it is missing
+# or fails, the screen is black, as with 2.
+dessert_start_screen() {
+  [ "$$" = 1 ] && [ "${FROM:-}" != stick ] && [ -z "${DESSERT_START_SCREEN:-}" ] || return 0
+  case "$(sed -n 's/^LEGACY_BOOT_SCREEN=//p' "$G/dessert.cfg" 2>/dev/null | tail -n 1)" in 1|2) return 0 ;; esac
+  [ -f "$G/installer/bin/dessert-splash" ] || { log "boot screen: no dessert-splash"; return 0; }
+  DESSERT_START_SCREEN=1
+  cp "$G/installer/bin/dessert-splash" /dessert-start && chmod 755 /dessert-start || return 0
+  ( /dessert-start start < /dev/null > /dev/null 2> /dev/kmsg & )
+  log "boot screen: Dessert start screen"
   return 0
 }
 dessert_quiet_console
 dessert_sysupdate_stage0
+dessert_start_screen
 
 dessert_early_patch() {
   if [ -f "$G/sensor_vendor_overlay.sh" ]; then

@@ -72,3 +72,9 @@ ov8856_ccm.txt
 ov8856_lsc.txt
 /usb/refind-theme/*
 !/usb/refind-theme/dessert-m3/
+
+# PC Cast build outputs (sources live in pc-cast/; signed apps and the uinput helper are built, not committed)
+/usb/pc-cast.apk
+/usb/pc-cast.apk.idsig
+/usb/pc-cast-uinput-helper
+/pc-cast/build/

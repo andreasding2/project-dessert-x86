@@ -55,5 +55,26 @@ is "touchpad settings: any" "$(dessert_touchpad_lines 27c6:0d53 | wc -l)" 2
 is "touchpad settings: any, switched off" "$(TOUCHPAD_FLICK=0 dessert_touchpad_lines 27c6:0d53)" ""
 is "touchpad settings: Dragonfly Chromebook" "$(dessert_touchpad_lines 04f3:323b | grep -c '^gestureProp\.[A-Za-z_]* = [0-9.]*$')" 10
 is "touchpad settings: Dragonfly Chromebook, no quick flicks" "$(TOUCHPAD_FLICK=0 dessert_touchpad_lines 04f3:323b | wc -l)" 8
+is "touchpad settings: Elantech on PS/2" "$(TOUCHPAD_FLICK=0 dessert_touchpad_lines 0002:000e | tr '\n' ' ')" \
+  "gestureProp.Tap_Minimum_Pressure = 10.0 gestureProp.Palm_Width = 29.0 "
+is "touchpad settings: Elantech on PS/2, with quick flicks" "$(dessert_touchpad_lines 0002:000e | wc -l)" 4
+
+# the part of hook.sh that writes the files, with the switch on and off
+sed -n '/^  dessert_idc() {/,/^  \[ -z "\$IDCRC" \]/p' "$H" | sed '$d' > "$T/idc.sh"
+idc() { ( eval "$(fn dessert_init_write_rc)"; log() { :; }; L=$T; G=$T/g; IDCRC=; INPUTS=$T/inputs; mkdir -p $G/surface; : > $G/surface/Vendor_045e_Product_0c9f.idc
+  TOUCHPAD_FLICK=$1; . "$T/idc.sh"; printf '%s\n' "$IDCRC" ); }
+is "touchpad files: no switch, nothing is removed" "$(idc 1 | grep -c '^ *rm /data/system/devices/idc/')" 0
+is "touchpad files: switched off, the old ones are removed" "$(idc 0 | sed -n 's,^ *rm /data/system/devices/idc/,,p' | tr '\n' ' ')" \
+  "Vendor_27c6_Product_0d53.idc Vendor_045e_Product_0c9f.idc "
+is "touchpad files: switched off, Elantech keeps its taps" "$(idc 0 | grep -c 'chown system system .*/Vendor_0002_Product_000e.idc')" 1
+
+eval "$(fn dessert_color_depth)"
+depth() { : > "$T/bpc"; (log() { echo "$*" >> "$T/log"; }; : > "$T/log"; BPC_PARAM=${2:-$T/bpc}; COLOR_DEPTH=$1; dessert_color_depth); echo "$(cat "$T/bpc")/$(wc -l < "$T/log")"; }
+is "colour depth: automatic" "$(depth auto)" "/0"
+is "colour depth: not set" "$(depth '')" "/0"
+is "colour depth: 8" "$(depth 8)" "8/1"
+is "colour depth: 10" "$(depth 10)" "10/1"
+is "colour depth: nonsense is refused" "$(depth 7)" "/1"
+is "colour depth: old kernel" "$(depth 8 "$T/none/x")" "/1"
 echo "$n checks, $fail failed"
 [ $fail = 0 ] && echo HOOK_HELPERS_PASS

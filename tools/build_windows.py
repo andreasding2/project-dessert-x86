@@ -663,7 +663,7 @@ def main():
                                  for p in PARTS)
     have_swr = all(os.path.isfile(os.path.join(usb, 'patched', 'vulkan.swiftshader' + end)) for end in ('.so', '.NOTICE.txt'))
     radv_so = os.path.join(usb, 'patched', 'vulkan.radv.so')
-    have_radv = (os.path.isfile(radv_so) and b'Mesa 26.3.3 ' in open(radv_so, 'rb').read() and
+    have_radv = (os.path.isfile(radv_so) and b'DESSERT_RADV_UNPACK=1' in open(radv_so, 'rb').read() and
                  os.path.isfile(os.path.join(os.path.dirname(radv_so), 'radeonsi_drv_video.so')))
     hasvk_so = os.path.join(usb, 'patched', 'vulkan.hasvk.so')
     have_hasvk = os.path.isfile(hasvk_so) and b'DESSERT_HASVK=2' in open(hasvk_so, 'rb').read()

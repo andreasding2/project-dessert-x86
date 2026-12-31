@@ -7,7 +7,7 @@
 #   DESSERTSYS      12 GiB  FAT32  dessert/, the same files as on the stick
 #   DESSERT_META    64 MiB  ext4   Android's /metadata (next to another system: a file on DESSERTSYS)
 #   DESSERT_DATA  the rest  ext4   Android's /data
-# Rules: no USB stick is ever a target; before anything is erased the disk's serial number has to be typed; and every file is read
+# Rules: no USB stick is ever a target; before anything is erased the person has to type yes or the disk's serial number; and every file is read
 # back from the disk and compared.
 
 I=$G/installer
@@ -25,14 +25,29 @@ SPEECH=0; if [ -f /a11y/active ]; then SPEECH=1; fi     # the screen reader is o
 say() { # on the screen and, with the seconds since the start, in install.log
   echo "[$(cut -d. -f1 /proc/uptime)s] $*" >> $L/install.log
   case $SPEECH$1 in 1====*) ;; *) echo "$*" > $TTY ;; esac      # it would read a line of "=" one by one
+  case $1 in ""|===*) ;; *) ui_detail "$*" ;; esac
 }
+# The graphical screens (installer/ui.sh). Everything is said on the text console as well, which is there again if they fail. Not with the
+# screen reader, which reads the console, and not with LEGACY_BOOT_SCREEN=1 (text) in the stick's dessert.cfg.
+UI=0 UI_NOW=0; ui_q() { :; }; ui_item() { :; }; ui_set() { :; }; ui_ask() { return 1; }; ui_steps() { :; }; ui_step() { :; }; ui_detail() { :; }; ui_pct() { :; }; ui_stop() { :; }
+if [ $SPEECH = 0 ] && [ "$(sed -n 's/^LEGACY_BOOT_SCREEN=//p' $G/dessert.cfg 2>/dev/null | tail -n 1)" != 1 ] &&
+   [ -f $I/bin/dessert-splash ] && sh -n $I/ui.sh 2>/dev/null; then
+  chvt 1 2>/dev/null
+  . $I/ui.sh
+  ui_start $I/bin/dessert-splash || echo "no graphical screen: $(cat $UI_DIR/log 2>/dev/null)" >> $L/install.log
+fi
+# halt_here TEXT [failed]: the end, with nothing more to do than a restart. MORE: a second paragraph for the graphical screen.
+MORE=
 halt_here() {
+  if [ "$2" = failed ]; then ui_q menu "" "Not installed"; ui_set tone danger; else ui_q menu "" "Stopped"; fi
+  ui_set text "$1"; [ -z "$MORE" ] || ui_set text "$MORE"
+  ui_item "" update "Restart" "Or hold the power button to switch the computer off"
   say ""; say "$1"
   ask "Press Enter to restart, or switch the computer off now: "
   sync
   fat_off reboot
 }
-die() { halt_here "INSTALL FAILED: $*  (log: dessert/logs/boot-$N/install.log on the stick)"; }
+die() { halt_here "INSTALL FAILED: $*  (log: dessert/logs/boot-$N/install.log on the stick)" failed; }
 # The newest BOOTS starts of the installed system. After a hard power-off FAT may know less of a log than its size says: dd fills what
 # cannot be read with zeros, where cp would give up.
 save_logs() { # ITS_DESSERT_FOLDER [BOOTS]
@@ -54,6 +69,7 @@ progress() {
     _pold=$1$((_pp / 10))
   else
     printf '\r  %s: [%-25s] %3d%% (%d of %d MB)' "$1" "$(printf '%*s' $((_pp / 4)) '' | tr ' ' '#')" $_pp $2 $3 > $TTY
+    ui_pct $2 $3 "$1: $2 of $3 MB"
   fi
 }
 follow() { # PID LABEL TOTAL_MB COMMAND: shows progress until PID ends, whose result it returns; COMMAND prints the MB there are so far
@@ -62,34 +78,50 @@ follow() { # PID LABEL TOTAL_MB COMMAND: shows progress until PID ends, whose re
   progress "$2" $3 $3; echo > $TTY
   echo "$2: copied" >> $L/install.log
 }
-# confirm_disk PROMPT [yes]: returns only when the disk's serial number was typed exactly (with "yes": or yes/y). A typo asks again instead
+# confirm_disk PROMPT [yes]: returns only when the disk's serial number was typed exactly, or the whole word yes (owner, 2026-12-31; until then
+# erasing took only the serial number). With "yes" (dual-boot, nothing is erased) y is enough. A typo asks again instead
 # of restarting: with Secure Boot turned off that restart ends in Windows asking for its BitLocker key (issue 171). An empty line, "no" or
 # "cancel" stops with nothing written. dessert_install_confirm= on the kernel command line (QEMU tests only) gets one try.
 confirm_disk() {
+  _why=
   CONFIRM=$(grep -o 'dessert_install_confirm=[^ ]*' /proc/cmdline | cut -d= -f2-)
   while :; do
     if [ -n "$CONFIRM" ]; then REPLY=$CONFIRM; say "(serial number from the kernel command line: $REPLY)"
     else
+      if [ "${2:-}" = yes ]; then
+        ui_q menu "Install" "next to it?" "$DISK_LINE"
+        ui_set text "Two partitions go into the unallocated space (about $((free_mb / 1024)) GB). Nothing that exists is erased or formatted. The kernel goes to $TARGET_EFI, into a folder of its own."
+        ui_item "" x "Cancel" "Nothing is written"
+        ui_item yes install "Install"
+        ui_set default ""; ui_set esc ""
+      else
+        ui_q input "Erase" "this disk?" "Everything on it will be gone: Windows, Linux, all files"
+        ui_set tone danger
+        ui_set card "Disk|$(printf '%s' "$DISK_LINE" | tr '|' '/')|"; ui_set card "Serial number|$SERIAL|m"
+        ui_set prompt "Type yes or the serial number to go on"
+        ui_set enter "Erase and install"; ui_set error "$_why"
+      fi
       ask "$1"
     fi
     [ "$REPLY" = "$SERIAL" ] && return 0
-    if [ "${2:-}" = yes ]; then case "$REPLY" in [yY]|[yY][eE][sS]) return 0;; esac; fi
+    case "${2:-}:$REPLY" in *:[yY][eE][sS]|yes:[yY]) return 0;; esac
     case "$REPLY" in ''|[nN]|[nN][oO]|[cC][aA][nN][cC][eE][lL]) CONFIRM=cancelled;; esac
     [ -z "$CONFIRM" ] || halt_here "Cancelled. Nothing was written to $TD."
     if [ "$(printf '%s' "$REPLY" | tr 'a-z' 'A-Z')" = "$(printf '%s' "$SERIAL" | tr 'a-z' 'A-Z')" ]; then
-      say "Almost: capital and small letters must match too."
+      _why="Almost: capital and small letters must match too."
     elif [ ${#REPLY} -ne ${#SERIAL} ]; then
-      say "That does not match: you typed ${#REPLY} characters, the serial number has ${#SERIAL}."
+      _why="That does not match: you typed ${#REPLY} characters, the serial number has ${#SERIAL}."
     else
-      say "That does not match the serial number."
+      _why="That does not match the serial number."
     fi
-    say "Nothing was written. Type it again: $SERIAL"
+    say "$_why"
+    say "Nothing was written. Type yes or the serial number: $SERIAL"
     say "(press Enter on an empty line to cancel)"
   done
 }
-ask() { # QUESTION: the answer is in REPLY
+ask() { # QUESTION: the answer is in REPLY. When a graphical question was prepared (ui_q ...), that one is shown
   printf %s "$1" > $TTY
-  read -r REPLY < $TTY
+  if ui_ask; then echo "$REPLY" > $TTY; else read -r REPLY < $TTY; fi
   echo "$1$REPLY" >> $L/install.log
 }
 # >>> ask_encryption (tools/test_data_encryption.sh runs this block)
@@ -108,6 +140,11 @@ ask_encryption() {
   if [ -n "$CONFIRM" ]; then
     REPLY=$(sed -n 's/.*dessert_install_encrypt=\([^ ]*\).*/\1/p' /proc/cmdline); say "(answer taken from the kernel command line: ${REPLY:-none})"   # QEMU tests only
   else
+    ui_q menu "Encrypt" "your files?" "Beta, optional. It can only be chosen now"
+    ui_set text "With it, someone who takes the disk out can't open your files without your screen lock password. Use a long one: a short PIN can be guessed."
+    ui_set text "If you forget that password, your files are lost. Nobody can recover them."
+    ui_item "" install "No, a normal install" "The usual way"
+    ui_item ENCRYPT lock "Yes, encrypt" "Changing it later means installing again"
     ask "Type ENCRYPT to turn it on, or press Enter for a normal install: "
   fi
   case "$REPLY" in
@@ -146,8 +183,14 @@ super_check_stick() {
   say "  sha256 $_sg"
   say "  listed ${_sw% *}"
   say "The stick is probably damaged (write it again), or system.manifest is out of date."
+  ui_q menu "The stick" "is damaged"; ui_set tone danger
+  ui_set text "Its system image is not the one its list (system.manifest) names. Most likely the stick is damaged: write it again. Or the list is out of date."
+  ui_item "" x "Cancel" "Recommended"; ui_item CONTINUE warn "Copy it anyway" "Dessert may not start" d
+  ui_set default ""; ui_set esc ""
+  _un=$UI_NOW
   ask "Type CONTINUE to copy it anyway, anything else cancels: "
   [ "$REPLY" = CONTINUE ] || halt_here "Cancelled. The system image was not copied."
+  [ "${_un:-0}" = 0 ] || ui_step $_un
 }
 
 # An update need not read the three big items when they are what it copied last time. Its mark for that (dessert/.stamps/ITEM on the disk) is a
@@ -199,6 +242,8 @@ say "=============================================================="
 say " Project Dessert x86 installer"
 say "=============================================================="
 
+ui_steps "Getting" "ready" "" "Look at the stick and the disks"
+
 # --- partitions ---
 ESP_TYPE=C12A7328-F81F-11D2-BA4B-00A0C93EC93B     # "EFI system partition" in a GPT
 parts_of() { ls /sys/block/$1 | grep "^$1p\{0,1\}[0-9]"; }      # DISK (sda, nvme0n1): the names of its partitions
@@ -234,7 +279,7 @@ done
 cp "$KERNEL" /tmp/kernel.efi || die "the stick's kernel cannot be read"
 KERNEL=/tmp/kernel.efi
 umount /mnt/stickefi
-FILES="super.img super.layout hook.sh stick_fat.sh optimize.sh aidiag.sh native_zygote.sh early_patch.sh sensor_vendor_overlay.sh sensor_trial_diag.sh lockscreen_diag.sh device_name.sh smartspace_rebind.sh tablet_mode.sh hwdetect.sh sensordiag.sh sleepdiag.sh mask_vendor_modules.sh apex_patch.sh crossystem bootdisk.img libkm_compat.so libnb.so berberis_vdso.so system_ext_manifest.xml soft_gk sysupdate.sh sysupdate.pub report.pub apps_install.sh phonehub_fix.sh phonehub-tool.jar ror_clear.sh display_refresh.sh wifi_resume.sh rotation_tile.sh oem_apps.sh appslab_gfx.sh libdessert_noccs.so system_flags.sh camera_debug.sh gfxdiag.sh dock_login.sh gamebar_prep.sh icons.sh icon-tool.jar selinux_enforce.sh selinux_enforce.cil"
+FILES="super.img super.layout hook.sh stick_fat.sh optimize.sh aidiag.sh native_zygote.sh early_patch.sh sensor_vendor_overlay.sh sensor_trial_diag.sh lockscreen_diag.sh device_name.sh smartspace_rebind.sh tablet_mode.sh hwdetect.sh sensordiag.sh sleepdiag.sh mask_vendor_modules.sh apex_patch.sh crossystem bootdisk.img libkm_compat.so libnb.so berberis_vdso.so system_ext_manifest.xml soft_gk sysupdate.sh sysupdate.pub report.pub apps_install.sh phonehub_fix.sh phonehub-tool.jar ror_clear.sh display_refresh.sh wifi_resume.sh rotation_tile.sh oem_apps.sh appslab_gfx.sh libdessert_noccs.so system_flags.sh camera_debug.sh gfxdiag.sh dock_login.sh gamebar_prep.sh icons.sh icon-tool.jar selinux_enforce.sh selinux_enforce.cil pccast_install.sh"
 [ -f "$G/dessert_fp" ] && FILES="$FILES dessert_fp"
 [ -f "$G/dessert_fp_syna" ] && FILES="$FILES dessert_fp_syna"
 [ -f "$G/dessert_fp_533c" ] && FILES="$FILES dessert_fp_533c"
@@ -244,6 +289,9 @@ FILES="super.img super.layout hook.sh stick_fat.sh optimize.sh aidiag.sh native_
 [ ! -f $G/dessert_thermal_hal ] || FILES="$FILES dessert_thermal_hal"
 # The Dessert Toolbox app (updater-app/, docs/system-update.md): optional, installed by hook.sh at boot when present.
 [ -f "$G/dessert86-updater.apk" ] && FILES="$FILES dessert86-updater.apk"
+# PC Cast (pc-cast/): the optional laptop app + its root uinput helper (the pccast_install.sh that installs them is always copied,
+# above, like the other boot scripts; it no-ops when these two payloads are absent).
+[ -f "$G/pc-cast.apk" ] && [ -f "$G/pc-cast-uinput-helper" ] && FILES="$FILES pc-cast.apk pc-cast-uinput-helper"
 # The tagged dessert.cfg the Updater app's boot options read (deploy_stick.sh / make_dessert86_image.sh put it on the stick; sets carry it).
 [ -f "$G/dessert.cfg.default" ] && FILES="$FILES dessert.cfg.default"
 # The /data checkpoint while an update is tried (hook.sh, DATA_CHECKPOINT; its tool is installer/bin/dessert-bowrestore).
@@ -393,8 +441,14 @@ grow_dessertsys() {
     [ "$(cat $_ps/type 2>/dev/null)" = Battery ] && [ "$(cat $_ps/status 2>/dev/null)" = Discharging ] && { say "  The laptop runs on battery: not grown now (plug in the charger and run Update again)."; return 0; }
   done
   _c=$(sed -n 's/.*dessert_grow_confirm=\([^ ]*\).*/\1/p' /proc/cmdline)   # QEMU / loop-device tests only
+  ui_q menu "Make room for" "new versions?"
+  ui_set text "Dessert's system partition has $_gib GiB; Dessert Toolbox needs 12 GiB to install new Google builds. The room comes from the end of the data partition. Apps, accounts and settings stay."
+  ui_set text "About 5 to 15 minutes. Keep the charger plugged in."
+  ui_item GROW split "Make it larger"; ui_item "" x "Not now" "Update without it"
+  ui_set default ""; ui_set esc ""
   if [ -n "$_c" ]; then REPLY=$_c; say "(answer taken from the kernel command line: $REPLY)"; else ask "Type GROW to grow it (anything else: update without growing): "; fi
   [ "$REPLY" = GROW ] || { say "  not grown"; return 0; }
+  ui_steps "" "Updating" "Keep the laptop plugged in" "Save the logs" "Make the system partition larger" "Copy what is new" "Check every file"; ui_step 2
   umount /mnt/nsys || die "cannot unmount DESSERTSYS"
   if [ -z "$_new" ] && [ $_gap -lt $GROW_PART ]; then
     say "  checking DESSERT_DATA (e2fsck) ..."
@@ -454,6 +508,11 @@ if [ -n "$NSYS" ] && [ -n "$NDATA" ] && [ -z "$ACTION" ]; then
   say "  2) Erase the disk and install it again"
   say "  3) Get its logs onto this stick and change nothing"
   say "  Any other answer: nothing"
+  ui_q menu "Dessert is" "here already" "What would you like to do?"
+  ui_item 1 update "Update it" "Apps, accounts and settings stay"
+  ui_item 2 disk "Erase and install again" "Erases the whole disk" d
+  ui_item 3 log "Copy its logs to this stick" "Changes nothing"
+  ui_item "" x "Cancel"; ui_set esc ""
   ask "1, 2 or 3? "
   case $REPLY in 1) ACTION=update ;; 2) ACTION=install ;; 3) ACTION=logs ;; esac
   [ -n "$ACTION" ] || halt_here "Cancelled. Nothing was written."
@@ -462,6 +521,8 @@ finished() { # WORD_FOR_THE_LOG TEXT
   umount /mnt/nefi /mnt/nsys 2>/dev/null
   say ""; say "$2 Remove the USB stick and switch the computer on again."
   log "install: $1"; sync
+  ui_q menu "" "$2"; ui_set text "Remove the USB stick and switch the computer on again."
+  ui_item "" power "Switch off"
   ask "Press Enter to switch it off. "
   fat_off poweroff
 }
@@ -471,6 +532,7 @@ if [ "$ACTION" = logs ]; then
   [ -n "$NSYS" ] || die "Project Dessert x86 is not installed here (no DESSERTSYS)"
   mount -t vfat -o ro $NSYS /mnt/nsys || die "the installed system ($NSYS) cannot be opened"
   [ -d /mnt/nsys/dessert/logs ] || die "it has written no logs yet"
+  ui_steps "" "Copying the logs" "" "Copy the logs to the stick"
   say "Fetching the logs of the last ${LOG_BOOTS:-3} starts. They will be in dessert/logs/boot-$N/nvme-logs on the stick."
   save_logs /mnt/nsys/dessert ${LOG_BOOTS:-3}
   finished "logs saved" "Logs saved."
@@ -484,6 +546,7 @@ if [ "$ACTION" = update ]; then
   # interrupted there). An EFI partition that has neither that folder nor our label is somebody else's.
   SHARED_EFI=0; [ ! -d /mnt/nefi/EFI/dessert86 ] || SHARED_EFI=1
   [ $SHARED_EFI = 1 ] || [ "$(label_of $NEFI)" = DESSERT_EFI ] || die "$NEFI is not a Project Dessert x86 EFI partition (no EFI/dessert86); nothing was changed"
+  ui_steps "" "Updating" "Keep the laptop plugged in" "Save the logs" "Copy what is new" "Check every file"
   say "First its logs, to dessert/logs/boot-$N/nvme-logs on the stick ..."
   save_logs /mnt/nsys/dessert
   # Which system sets: the stick's and the installed one (seq, Google build, commit). Refuse an older Google build over a newer one:
@@ -502,11 +565,16 @@ if [ "$ACTION" = update ]; then
       say ""
       say "The stick has an OLDER Google build ($(m1 stick_build)) than the laptop ($(m1 nvme_build))."
       say "Android's data was upgraded by the newer build and may not start on the older one. Reinstall (menu 2) is the safe way back."
+      ui_q menu "An older" "version" "The stick has an older Google build than the laptop"; ui_set tone danger
+      ui_set text "Stick: $(m1 stick_build). Laptop: $(m1 nvme_build). Android's data was made new for the newer build and may not start on the older one. Installing again is the safe way back."
+      ui_item "" x "Cancel" "Recommended"; ui_item DOWNGRADE warn "Install the older one anyway" "" d
+      ui_set default ""; ui_set esc ""
       ask "Type DOWNGRADE to install the older build anyway, anything else cancels: "
       [ "$REPLY" = DOWNGRADE ] || { umount /mnt/nefi /mnt/nsys 2>/dev/null; halt_here "Cancelled. Nothing was changed."; }
     fi
   fi
   grow_dessertsys $NSYS
+  ui_steps "" "Updating" "Keep the laptop plugged in" "Save the logs" "Copy what is new" "Check every file"; ui_step 2
   say "Now the update. Your apps and data are somewhere else and stay as they are."
   TODO=      # what has to be compared afterwards
   for f in $FILES $DIRS; do
@@ -532,6 +600,7 @@ if [ "$ACTION" = update ]; then
   efi_put_boot $KDIR $UPD_CHAIN
   if [ $SHARED_EFI = 1 ]; then put_windows_tools; fi
   write_installed_cfg
+  ui_step 3
   reread
   say "Verifying ..."
   efi_check_boot $KDIR $UPD_CHAIN
@@ -581,8 +650,10 @@ no_internal_disk() {
     say "SATA/NVMe Operation, Storage or VMD; the installer needs AHCI/NVMe."
     say "Do NOT just change it: Windows may stop starting. Look up 'switch to AHCI without reinstalling Windows' first,"
     say "and have your BitLocker recovery key ready."
+    MORE="The disk controller is in RAID mode (Intel RST/VMD), which can hide the disk; the installer needs AHCI/NVMe. Do NOT just change it in the BIOS: Windows may stop starting. Look up 'switch to AHCI without reinstalling Windows' first, and have your BitLocker recovery key ready."
   else
     say "Check that the BIOS shows the disk and that its storage mode is AHCI/NVMe, not RAID."
+    MORE="Check that the BIOS shows the disk and that its storage mode is AHCI/NVMe, not RAID."
   fi
   say "For help, send a photo of this screen and the stick's dessert/logs/boot-$N folder."
   die "no internal NVMe, eMMC or SATA disk found (block devices: $(echo $(ls /sys/block | grep -vE '^(loop|ram|zram|dm-)')))"
@@ -609,6 +680,12 @@ choose_disk() {
   done
   T=
   while [ -z "$T" ]; do
+    ui_q menu "Which" "disk?" "This computer has $# disks"
+    _nr=0
+    for _cd; do
+      _nr=$((_nr + 1)); _cn=$(echo $(cat /sys/block/$_cd/device/model /sys/block/$_cd/device/name 2>/dev/null | head -n 1))
+      ui_item $_nr disk "${_cn:-$_cd}" "$(in_gb $_cd) GB, /dev/$_cd"
+    done
     ask "Install on which one? (1 to $#, Enter: 1) "
     case ${REPLY:-1} in
       [1-9]|[1-9][0-9]) [ ${REPLY:-1} -le $# ] && eval "T=\${${REPLY:-1}}" ;;
@@ -644,6 +721,7 @@ say "   Disk:   $TD ($KIND)"
 say "   Size:   $GB GB"
 say "   Model:  $MODEL"
 say "   Serial: $SERIAL"
+DISK_LINE="$KIND, $GB GB, $(echo $MODEL)"
 [ $SPEECH = 0 ] || say "   The serial number again, slowly: $(echo "$SERIAL" | sed 's/./&, /g')"
 say ""
 
@@ -668,13 +746,25 @@ if [ -n "$(parts_of $T)" ]; then
   # DESSERT_INSTALL_MODE=dualboot|clean in dessert.cfg is an answer to this question only (tests); the serial number is asked for all the same.
   case $DESSERT_INSTALL_MODE in
     dualboot|clean) REPLY=$DESSERT_INSTALL_MODE; say "(mode taken from dessert.cfg: $REPLY)" ;;
-    *) ask "1, 2 or 3? " ;;
+    *)
+      # What is there: Windows has a reserved partition, or its boot files are BitLocker's or NTFS's neighbours.
+      _next="what is there"; [ "$free_mb" -gt 0 ] || free_mb=0
+      ! tool sfdisk -d $TD 2>/dev/null | grep -qi 'type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE' || _next=Windows
+      if [ $free_mb -ge 21000 ]; then _room="Recommended. Uses the free $(size_text $free_mb), nothing is erased"
+      else _room="Needs 21 GB of unallocated space; there are $(size_text $free_mb)"; fi
+      ui_q menu "How to" "install" "$DISK_LINE"
+      ui_item 1 split "Next to $_next" "$_room"
+      ui_item 2 disk "On the whole disk" "Erases everything: Windows, Linux, all files" d
+      ui_item 3 usb "Try it from the stick first" "Nothing is installed"
+      ui_item "" x "Cancel"; ui_set esc ""
+      ask "1, 2 or 3? " ;;
   esac
   case $REPLY in
     1|dualboot) INSTALL_MODE=dualboot ;;
     2|clean) ;;
     3) # stage0 takes MODE=live back after one start
       sed -i 's/^MODE=.*/MODE=live/' $G/dessert.cfg
+      ui_steps "" "Restarting" "Leave the USB stick in" "Restart"
       say "Starting again, from the stick ..."; sync; sleep 2
       fat_off reboot ;;
     *) halt_here "Cancelled. Nothing was written to $TD." ;;
@@ -694,12 +784,13 @@ if [ $INSTALL_MODE = clean ]; then
   [ "$T" != "$STICKDISK" ] || halt_here "$TD is what this installer was started from and cannot be erased. Choose Dual-Boot to install into its unallocated space."
   say ""
   say "This ERASES $TD completely: Windows, all files, every partition."
-  say "To continue, type the serial number exactly as shown (${#SERIAL} characters, capital letters matter):"
+  say "To continue, type yes, or the serial number exactly as shown (${#SERIAL} characters, capital letters matter):"
   say "  $SERIAL"
   say "An empty line cancels."
-  confirm_disk "serial> "
+  confirm_disk "yes or serial> "
   ask_encryption
 
+  ui_steps "" "Installing" "Keep the laptop plugged in" "Prepare the disk" "Copy the system" "Check every file" "Set up the boot menu"
   # The logs of the installation that goes, if there is one.
   if [ -n "$NSYS" ] && mount -t vfat -o ro $NSYS /mnt/nsys 2>/dev/null; then
     say "Copying the old installation's logs to the stick ..."
@@ -752,6 +843,7 @@ else
   say "If that is right, type yes or the serial number ($SERIAL). Only Enter: cancel."
   confirm_disk "confirm> " yes
   ask_encryption
+  ui_steps "" "Installing" "Keep the laptop plugged in" "Prepare the disk" "Copy the system" "Check every file" "Set up the boot menu"
 
   tool sfdisk --force --no-reread --append $TD >> $L/install.log 2>&1 <<PARTITIONS || die "the two partitions could not be added (see install.log); the existing ones were not changed"
 $SYS_LINE
@@ -779,6 +871,7 @@ if [ $INSTALL_MODE = dualboot ]; then
   format ext4 DESSERT_META $NEW/metadata.img
   rm -f /mnt/nefi/$KDIR/BOOTX64.EFI /mnt/nefi/$KDIR/grubx64.efi /mnt/nefi/$KDIR/mmx64.efi
 fi
+ui_step 2
 say "Copying the kernel ..."
 efi_put_boot $KDIR $SB_CHAIN
 [ $INSTALL_MODE = clean ] || put_windows_tools
@@ -797,6 +890,7 @@ _before=0; _before=$(used_mb)
 follow $! "Drivers" $(cd $G && du -sk $DIRS | awk '{ kb += $1 } END { print int(kb / 1024) }') used_mb || die "the drivers could not be copied (install.log)"
 write_installed_cfg
 
+ui_step 3
 say "Verifying (every file is read back) ..."
 reread
 efi_check_boot $KDIR $SB_CHAIN
@@ -804,6 +898,7 @@ for f in $FILES; do check "$G/$f" "$NEW/$f"; done
 for d in $DIRS; do check_dir $d; done
 m1_finish
 say "Every file is right."
+ui_step 4
 
 # --- boot menus ---
 TITLE="Googlebook OS (Project Dessert x86)"
@@ -897,10 +992,20 @@ say "  1) Restart into Project Dessert x86 (by itself after 30 seconds)"
 say "  2) Switch the computer off"
 while read -r -t 1 _early < $TTY; do :; done      # keys pressed while it was copying are no answer
 printf 'choice [1]: ' > $TTY
-REPLY=; read -r -t 30 REPLY < $TTY
+ui_q menu "Dessert is" "ready"
+ui_set text "Remove the USB stick now."
+if [ $INSTALL_MODE = dualboot ]; then
+  ui_set text "To start it later, choose '$TITLE' in the computer's boot menu (often F12) or in GRUB."
+  [ -n "$FW_NEW" ] || ui_set text "If it is not in that menu: start Windows and run Setup-Boot-Menu.bat from this stick, as administrator."
+else
+  ui_set text "If something else starts, choose '$TITLE' in the computer's boot menu (often F12, F9 or Esc)."
+fi
+ui_item 1 play "Start Dessert"; ui_item 2 power "Switch the computer off"; ui_set default 1; ui_set settle 1
+REPLY=; ui_ask 30 || read -r -t 30 REPLY < $TTY
 echo "choice: ${REPLY:-1}" >> $L/install.log
 if [ "$REPLY" = 2 ]; then say "Switching off ..."; sleep 1; fat_off poweroff; fi
 # Next to another system the next start, and only that one, is ours. The order of the systems stays.
 [ $INSTALL_MODE != dualboot ] || [ -z "$FW_NEW" ] || tool efibootmgr -q -n $FW_NEW >> $L/install.log 2>&1
+ui_steps "" "Restarting" "Remove the USB stick now" "Restart"
 say "Restarting. Remove the USB stick now ..."; sleep 2
 fat_off reboot

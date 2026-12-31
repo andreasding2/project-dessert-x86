@@ -32,6 +32,9 @@ model Acer AntMan_SK
 is "Acer E5-475G" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS='i915.enable_dc=-1' opts)" "options i915 enable_dc=0 enable_psr=0;options i915 enable_dc=-1;"
 model "TECNO Mobile Limited" "MEGABOOK K16SDA"
 is "TECNO K16SDA" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS= opts)" "options rtw88_core disable_lps_deep=1;"
+model HP 8EB4
+is "OmniBook Ultra 14, and its owner's own choice comes later" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS= XE_PARAMS="enable_fbc=1" opts)" \
+  "options xe enable_psr=0 enable_panel_replay=0 enable_fbc=0;options xe enable_fbc=1;"
 model Google BoardName
 echo Nocturne > "$T/dmi/class/dmi/id/product_name"
 is "Slate: use the product even if the board differs" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS= opts)" \

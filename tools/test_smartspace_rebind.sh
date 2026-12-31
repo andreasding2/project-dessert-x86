@@ -49,12 +49,27 @@ echo " 4696 u0_a192  com.android.systemui"
 echo " 5824 u0_a122  com.google.android.as"
 echo " 9015 u10_a188 com.google.android.apps.nexuslauncher"
 S
+# Open windows: one letter per call from $APPS (A an app is open, N none, E no answer); the last repeats. Lines from real reports.
+cat > "$T/bin/dumpsys" <<'S'
+#!/bin/sh
+[ "$*" = "activity activities" ] || exit 1
+n=$(cat "$STUB/apps.n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$STUB/apps.n"
+c=$(printf '%s' "${APPS:-N}" | cut -c"$n"); [ -n "$c" ] || c=$(printf '%s' "${APPS:-N}" | rev | cut -c1)
+[ "$c" = E ] && exit 0
+echo "  * Task{1c0c0f5 #1 type=home U=10 visible=true mode=fullscreen sz=1}"
+echo "    * Task{ab12 #2 type=home I=com.google.android.apps.nexuslauncher/.NexusLauncherActivity}"
+echo "  * Task{77aa #5 name=Desk type=standard}"
+if [ "$c" = A ]; then
+  echo "    * Task{f00d #31 type=standard A=1010154:com.android.chrome}"
+  echo "      * Hist  #0: ActivityRecord{9b1 u10 com.android.chrome/.Main t31}"
+fi
+S
 cat > "$T/bin/kill" <<'S'
 #!/bin/sh
 echo "$*" >> "$STUB/killed"
 S
 chmod +x "$T/bin/"*
-run() { rm -f "$T/out" "$T/killed" "$T/am.n" "$T/kg.n" "$T/kg.seen"; STUB=$T PATH=$T/bin:$PATH DESSERT_SS_POLL=0 DESSERT_SS_LOOPS=5 DESSERT_SS_SETTLE=0 \
+run() { rm -f "$T/out" "$T/killed" "$T/am.n" "$T/kg.n" "$T/kg.seen" "$T/apps.n"; STUB=$T PATH=$T/bin:$PATH DESSERT_SS_POLL=0 DESSERT_SS_LOOPS=5 DESSERT_SS_SETTLE=0 \
   DESSERT_SS_LOCK_POLL=0 DESSERT_SS_LOCKED_WAIT=0 DESSERT_SS_KILL=$T/bin/kill "$@" sh "$ROOT/usb/smartspace_rebind.sh" "$T/out"; }
 seen() { tr -d '\n' < "$T/kg.seen" 2>/dev/null; }
 # The person's user becomes current: user 0's SystemUI (4696) alone is restarted, once.
@@ -90,6 +105,18 @@ grep -q 'restarted the launcher (pid 9015)' "$T/out" || fail "no launcher restar
 run env TIS=other
 [ "$(cat "$T/killed")" = 4696 ] || fail "TIS other pid: killed '$(tr '\n' ' ' < "$T/killed")'"
 grep -q 'launcher (pid 9015) kept its TouchInteractionService' "$T/out" || fail "no 'kept' line"
+# An app is open at the lock: restarting SystemUI would close it, so nothing is restarted, however long it stays locked.
+rm -f "$T/killed" "$T/out" "$T/apps.n"; STUB=$T PATH=$T/bin:$PATH KG=UF APPS=A DESSERT_SS_POLL=0 DESSERT_SS_LOOPS=5 DESSERT_SS_SETTLE=0 \
+  DESSERT_SS_LOCK_POLL=0 DESSERT_SS_KILL=$T/bin/kill timeout 3 sh "$ROOT/usb/smartspace_rebind.sh" "$T/out"
+[ ! -f "$T/killed" ] || fail "restarted SystemUI with an app open"
+[ "$(grep -c 'an app is open' "$T/out")" = 1 ] || fail "app open: want one log line, not one per poll"
+# Closed later: the restart happens at a lock without open apps.
+run env KG=F APPS=AAN
+[ "$(cat "$T/killed" 2>/dev/null)" = 4696 ] && [ "$(cat "$T/apps.n")" = 3 ] || fail "app closed: not restarted"
+# No answer from Android: better no weather than closed apps.
+rm -f "$T/killed" "$T/apps.n"; STUB=$T PATH=$T/bin:$PATH KG=F APPS=E DESSERT_SS_POLL=0 DESSERT_SS_LOOPS=5 DESSERT_SS_SETTLE=0 DESSERT_SS_LOCK_POLL=0 \
+  DESSERT_SS_KILL=$T/bin/kill timeout 3 sh "$ROOT/usb/smartspace_rebind.sh" "$T/out"
+[ ! -f "$T/killed" ] || fail "restarted SystemUI without knowing what is open"
 # The current user stays 0 (no person signed in yet): nothing is killed.
 run env AM_SWITCH_AT=999
 [ ! -f "$T/killed" ] || fail "killed with user 0 current"

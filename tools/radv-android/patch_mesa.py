@@ -13,8 +13,16 @@ with an older driver the desktop stays on OpenGL.
 
 Vulkan version: with android-strict (Mesa's default for Android) RADV says 1.1, and Google's camera HAL needs 1.2. It is now what it is on Linux.
 
+Textures of games (ASTC, ETC2; no AMD chip in a PC knows them, so RADV unpacks them): on Vega and older Ryzens (GFX9) a view of such a
+texture misses the last column or row of blocks in some of its small sizes, and unpacking reads zeros there: thin magenta (ASTC) or black
+(ETC2) lines. Mesa's copy functions know this and fetch those blocks one by one. So such a size is first copied to plain memory with them and
+unpacked from there. Newer chips reach every block, but only through a view of one layer, so there layers are unpacked one at a time.
+Seen by the LineageOS for PCs project (issues 571 and 643). Test: tools/vulkan-test/run_unpack.py.
+
 The queues and the version are ideas of alesimula/project-churro and fukayatti/gbos-x86-port, who run both on Ryzen laptops.
 """
+import pathlib
+
 from mesa_edit import change, function
 
 RADV = 'src/amd/vulkan/'
@@ -86,3 +94,74 @@ change(RADV + 'radv_queue.c', (*RING, 3),
 
 # the version for Android goes, the one for Linux stays
 change(RADV + 'radv_instance.h', ('#ifdef ANDROID_STRICT\n#define RADV_API_VERSION ', '#if 0 /* DESSERT */\n#define RADV_API_VERSION '))
+
+# textures: see unpack_blocks.c
+HERE = pathlib.Path(__file__).resolve().parent
+META = RADV + 'meta/'
+BLOCKS = (HERE / 'unpack_blocks.c').read_text()
+LAYER_VIEW = (HERE / 'unpack_layer_view.c').read_text()
+TO_IMAGE = 'void\nradv_meta_buffer_to_image_cs('
+change(META + 'radv_meta_bufimage.c',
+       ('#include "radv_entrypoints.h"\n', '#include "radv_cp_dma.h"\n#include "radv_entrypoints.h"\n'),
+       # Mesa's own repair forgets blocks when the copied part does not start at column 0
+       ('(coordY < hw_mip_extent.height) ? hw_mip_extent.width : 0;',
+        '(coordY < hw_mip_extent.height) ? MAX2((int)hw_mip_extent.width - mip_offset.x, 0) : 0; /* DESSERT */'),
+       (TO_IMAGE, BLOCKS + TO_IMAGE))
+DECODE = 'void radv_meta_decode_astc(struct radv_cmd_buffer *cmd_buffer, struct radv_image *image, VkImageLayout layout,'
+change(META + 'radv_meta.h', (DECODE, '''/* DESSERT: radv_meta_bufimage.c */
+bool radv_dessert_blocks_out_of_reach(const struct radv_device *device, const struct radv_image *image, uint32_t level,
+                                      const VkOffset3D *offset, const VkExtent3D *extent);
+struct radv_image *radv_dessert_plain_blocks(struct radv_cmd_buffer *cmd_buffer, struct radv_image *image,
+                                             VkImageLayout layout, VkFormat format, uint32_t level, uint32_t layer,
+                                             const VkOffset3D *offset, const VkExtent3D *extent);
+void radv_dessert_plain_blocks_finish(struct radv_device *device, struct radv_image *plain);
+
+''' + DECODE))
+
+# after this line the function knows which part of which layers is wanted
+SANITIZED = '   offset = vk_image_sanitize_offset(&image->vk, offset);\n'
+
+
+def layer_by_layer(packed, plain, decode):
+    """packed and plain: the formats of a block and of a pixel"""
+    return SANITIZED + '''
+   /* DESSERT: see tools/radv-android/patch_mesa.py */
+   if (radv_dessert_blocks_out_of_reach(device, image, subresource->mipLevel, &offset, &extent)) {
+      const bool copy = radv_device_physical(device)->info.gfx_level == GFX9;
+
+      for (uint32_t layer = base_slice; layer < base_slice + slice_count; layer++) {
+         struct radv_image *from = image;
+         struct radv_image_view src, dst;
+
+         if (copy) {
+            from = radv_dessert_plain_blocks(cmd_buffer, image, layout, PACKED, subresource->mipLevel, layer, &offset, &extent);
+            if (!from)
+               return;
+         }
+         dessert_layer_view(device, from, PACKED, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_USAGE_2_SAMPLED_BIT_KHR,
+                            copy ? 0 : subresource->mipLevel, copy ? 0 : layer, &src);
+         dessert_layer_view(device, image, PLAIN, VK_IMAGE_ASPECT_PLANE_1_BIT, VK_IMAGE_USAGE_2_STORAGE_BIT_KHR,
+                            subresource->mipLevel, layer, &dst);
+         DECODE&(VkOffset3D){offset.x, offset.y, 0}, &(VkExtent3D){extent.width, extent.height, 1});
+         radv_image_view_finish(&src);
+         radv_image_view_finish(&dst);
+         if (copy)
+            radv_dessert_plain_blocks_finish(device, from);
+      }
+      return;
+   }
+'''.replace('PACKED', packed).replace('PLAIN', plain).replace('DECODE', decode)
+
+
+# The shader takes the kind of texture from the picture with the blocks, which can be the plain one now.
+change(META + 'radv_meta_astc_decode.c',
+       ('VkFormat format = src_iview->image->vk.format;', 'VkFormat format = dst_iview->image->vk.format; /* DESSERT */'),
+       ('(src_iview->image->vk.image_type == VK_IMAGE_TYPE_3D)', '(dst_iview->image->vk.image_type == VK_IMAGE_TYPE_3D)'),
+       ('void\nradv_meta_decode_astc(', LAYER_VIEW + 'void\nradv_meta_decode_astc('),
+       (SANITIZED, layer_by_layer('VK_FORMAT_R32G32B32A32_UINT', 'VK_FORMAT_R8G8B8A8_UINT',
+                                  'decode_astc(cmd_buffer, &src, &dst, layout, ')))
+change(META + 'radv_meta_etc_decode.c',
+       ('src_iview->image->vk.format, src_iview->image->vk.image_type,', 'dst_iview->image->vk.format, dst_iview->image->vk.image_type,'),
+       ('void\nradv_meta_decode_etc(', LAYER_VIEW + 'void\nradv_meta_decode_etc('),
+       (SANITIZED, layer_by_layer('vk_texcompress_etc2_load_format(image->vk.format)', 'vk_texcompress_etc2_store_format(image->vk.format)',
+                                  'decode_etc(cmd_buffer, &src, &dst, ')))

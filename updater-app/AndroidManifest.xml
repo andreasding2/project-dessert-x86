@@ -51,9 +51,9 @@
             </intent-filter>
         </activity-alias>
         <activity
-            android:name=".SettingsActivity"
+            android:name=".DeveloperActivity"
             android:exported="false"
-            android:label="Dessert Toolbox settings" />
+            android:label="Developer settings" />
         <service
             android:name=".UpdateService"
             android:exported="false"

@@ -48,25 +48,15 @@ final class IconPacks {
     private int previewNo;
     private final List<String> names = new ArrayList<>(), pkgs = new ArrayList<>();
 
-    static View card(Activity a) { return new IconPacks(a, false).card; }
-
-    /** The same as a card of the dashboard. */
-    static IconPacks dashboard(Activity a) { return new IconPacks(a, true); }
+    /** The card of the dashboard. */
+    static IconPacks dashboard(Activity a) { return new IconPacks(a); }
 
     /** Whether p is the card that shows the results (the newest one). */
     static boolean isShown(IconPacks p) { return p == shown; }
 
-    private IconPacks(Activity a, boolean dash) {
+    private IconPacks(Activity a) {
         this.a = a;
-        if (dash) {
-            card = M3.card(a, M3Theme.AMBER, R.drawable.ic_palette, "Icons", "Icon pack");
-        } else {
-            card = M3.card(a, 24);
-            card.addView(M3.eyebrow(a, "Icons"));
-            TextView title = M3.titleLarge(a, "Icon pack");
-            title.setPadding(0, M3.dp(a, 4), 0, M3.dp(a, 8));
-            card.addView(title);
-        }
+        card = M3.card(a, M3Theme.AMBER, R.drawable.ic_palette, "Icons", "Icon pack");
         TextView intro = M3.body(a, "Install an icon pack from the Play Store, then choose it here. Apps the pack does not know keep their own icon.");
         intro.setPadding(0, 0, 0, M3.dp(a, 12));
         card.addView(intro);
@@ -76,7 +66,7 @@ final class IconPacks {
         PackageManager pm = a.getPackageManager();
         for (Map.Entry<String, String> e : installed(pm).entrySet()) { names.add(e.getKey()); pkgs.add(e.getValue()); }
         list = new Spinner(a);
-        M3.styleSpinner(a, list);
+        M3.styleSpinner(a, list, M3Theme.AMBER);
         ArrayAdapter<String> ad = new ArrayAdapter<>(a, android.R.layout.simple_spinner_item, names);
         ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         list.setAdapter(ad);
@@ -99,9 +89,9 @@ final class IconPacks {
 
         ViewGroup row = M3.buttonRow(a);
         row.setPadding(0, M3.dp(a, 12), 0, 0);
-        use = M3.filledButton(a, "Use these icons", v -> apply());
+        use = M3.cardButton(a, M3Theme.AMBER, "Use these icons", true, v -> apply());
         row.addView(use);
-        row.addView(M3.outlinedButton(a, "Find icon packs", v -> store()));
+        row.addView(M3.cardButton(a, M3Theme.AMBER, "Find icon packs", false, v -> store()));
         card.addView(row);
         msg = M3.bodySmall(a, "");
         msg.setPadding(0, M3.dp(a, 8), 0, 0);

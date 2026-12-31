@@ -1,0 +1,25 @@
+Subject: [PATCH] usb-storage: short transfers for the Super Top microSD reader
+
+This reader (14cd:1212, high speed) hands back wrong data in the middle of
+long reads, always at the same places, without an error. A system started
+from a card in it stops because its files do not unpack. Windows asks for at
+most 64 KiB at a time and reads the same card right; usb-storage asks for
+120 KiB. Ask this reader for 32 KiB, like the others with this fault.
+
+Found by the LineageOS for PCs project (issue 687). To try it on a kernel
+without this change: usb-storage.quirks=14cd:1212:m
+---
+diff --git a/drivers/usb/storage/unusual_devs.h b/drivers/usb/storage/unusual_devs.h
+--- a/drivers/usb/storage/unusual_devs.h
++++ b/drivers/usb/storage/unusual_devs.h
+@@ -2182,3 +2182,10 @@
+ 		US_FL_BULK_IGNORE_TAG ),
+ 
++/* Dessert: wrong data in reads longer than Windows asks for */
++UNUSUAL_DEV(  0x14cd, 0x1212, 0x0000, 0xffff,
++		"Super Top",
++		"microSD card reader",
++		USB_SC_DEVICE, USB_PR_DEVICE, NULL,
++		US_FL_MAX_SECTORS_64 ),
++
+ /* Reported by Francesco Foresti <frafore@tiscali.it> */

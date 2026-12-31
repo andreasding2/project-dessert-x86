@@ -72,6 +72,43 @@ def i915():
              '		return false;\n\n'))
 
 
+def color_depth():
+    """COLOR_DEPTH of dessert.cfg: the most bits per colour a screen gets. For screens and adapters that announce 10 bits and then show nothing.
+
+    Drivers offer this as the connector property "max bpc", but Google's closed drm_hwcomposer never sets it. So the limit is put into the state
+    of a connector here, where every driver's mode change passes: usb/hook.sh writes it to /sys/module/drm/parameters/dessert_max_bpc before Android
+    starts. Only while a mode change is allowed, because another depth needs one; the state keeps it afterwards. 0 = no limit.
+    """
+    replace('drivers/gpu/drm/drm_atomic.c',
+            ('after', '#include <linux/export.h>\n', '#include <linux/moduleparam.h>\n'),
+            ('before', 'static int drm_atomic_connector_check(struct drm_connector *connector,\n',
+             '''/* dessert: kernel/small_changes.py, color_depth() */
+static unsigned int dessert_max_bpc;
+module_param(dessert_max_bpc, uint, 0600);
+MODULE_PARM_DESC(dessert_max_bpc, "Most bits per colour for every screen (0 = as the driver decides)");
+
+static void dessert_limit_bpc(struct drm_connector *connector, struct drm_connector_state *state)
+{
+	unsigned int limit = READ_ONCE(dessert_max_bpc);
+
+	if (!limit || !state->state || !state->state->allow_modeset)
+		return;
+	/* never below what the driver takes: values[0] is the lower end of the property's range */
+	limit = max_t(unsigned int, limit, connector->max_bpc_property->values[0]);
+	if (state->max_requested_bpc > limit)
+		state->max_requested_bpc = limit;
+}
+
+'''),
+            ('''	if (connector->max_bpc_property)
+		state->max_bpc = min(state->max_bpc, state->max_requested_bpc);
+''', '''	if (connector->max_bpc_property) {
+		dessert_limit_bpc(connector, state);
+		state->max_bpc = min(state->max_bpc, state->max_requested_bpc);
+	}
+'''))
+
+
 def amdgpu():
     """The same BT.2020 announcement on AMD (issue 39, Lenovo 83KG). Here the property stays and the built-in screen ignores it."""
     replace('drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c',
@@ -163,7 +200,8 @@ static bool asoc_sdw_never_attached(const char *codec_name)
 
 	if (!found)
 		return false;
-	missing = dev_to_sdw_dev(found)->status == SDW_SLAVE_UNATTACHED;
+	/* a chip that is only gone for a moment, in a reset of its driver, was given a number before */
+	missing = dev_to_sdw_dev(found)->status == SDW_SLAVE_UNATTACHED && !dev_to_sdw_dev(found)->dev_num_sticky;
 	put_device(found);
 	return missing;
 }
@@ -220,6 +258,33 @@ def surface():
 
 
 # ---- system ----
+
+def intel_vbtn():
+    """2-in-1 laptops also report "tablet mode" and "docked" through this driver, and some repeat that after every sleep. The driver counted it as
+    something that wakes the laptop. So a sleep that only an alarm had ended looked like a pressed button, and the ACPI power button
+    (kernel/capiva/0001) lit the screen. Only a press counts now, not the release either. The idea is from CapivaOS (their issue 753)."""
+    replace('drivers/platform/x86/intel/vbtn.c',
+            ('''	if (priv->wakeup_mode) {
+		pm_wakeup_hard_event(&device->dev);
+
+		/*
+		 * Skip reporting an evdev event for button wake events,
+		 * mirroring how the drivers/acpi/button.c code skips this too.
+		 */
+		if (ke->type == KE_KEY)
+			return;
+	}
+''', '''	/*
+	 * dessert: asleep, a pressed button wakes the laptop and is not reported as a key, as in drivers/acpi/button.c.
+	 * The switches are only passed on: they say how the laptop stands, not that somebody wants it awake.
+	 */
+	if (priv->wakeup_mode && ke->type == KE_KEY) {
+		if (val)
+			pm_wakeup_hard_event(&device->dev);
+		return;
+	}
+'''))
+
 
 def speakup():
     """The screen reader copies one line of the text screen into 256 characters. A row can be longer, and then the kernel stops (issue 41)."""
@@ -344,7 +409,7 @@ def kernelsu():
 def main():
     global TREE
     TREE = pathlib.Path(sys.argv[1]).resolve()
-    for change in (i915, amdgpu, realtek, samsung_max98390, soundwire, surface, speakup, selinux, ashmem, kernelsu):
+    for change in (i915, color_depth, amdgpu, realtek, samsung_max98390, soundwire, surface, intel_vbtn, speakup, selinux, ashmem, kernelsu):
         change()
         print('small_changes:', change.__name__)
 

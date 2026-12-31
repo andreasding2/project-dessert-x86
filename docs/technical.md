@@ -44,9 +44,11 @@ What works for users is in the README's [table](../README.md#-what-works). This 
 | Graphics, AMD | Mesa's RADV, [below](#amd-graphics-experimental-radv-or-software-rendering) |
 | Graphics, Intel 4th and 5th gen | Mesa's hasvk, [below](#4th-and-5th-gen-intel-haswell-broadwell-experimental) |
 | Colours | The kernel ignores the colour curves Google's composer sends: they are made for another driver and turn black into grey |
+| Colour depth | `COLOR_DEPTH=8` or `10`: Google's composer never asks a screen for fewer bits per colour, so the kernel limits it (`color_depth` in `kernel/small_changes.py`) |
 | Night Light | Tinted while drawing, as the kernel ignores the display's own way. `NIGHTLIGHT_FIX`, after [gbos86-nightlight-fix](https://github.com/VigneshVijayK/gbos86-nightlight-fix) |
 | Sound | Intel HDA and SOF/SoundWire, AMD ACP. `hook.sh` writes Google's sound configuration for the card that is there |
 | Wi-Fi, Bluetooth | Linux drivers and firmware: Intel, Realtek, MediaTek, Qualcomm, Broadcom, Marvell |
+| Slow Wi-Fi with Intel cards | `wifi_resume.sh` reconnects: Wi-Fi 7 after each sleep, older ones only when the link stays slow. `WIFI_RESUME`, log `wifi-resume.txt` |
 | Cameras | USB webcams as they are. Latitude 7320: Intel's camera program with the tuning from its Windows drivers (`tools/ipu6hal/`, not shared). Others with an IPU6: Intel's public camera pack for the sensors in `SUPPORTED` of `usb/installer/bin/ipu6-intel-camera.sh` (OV02C10, OV5675), `camera.txt` in the logs names the rest |
 | Motion sensors | `sensors/`; rotation follows them on convertibles and tablets |
 | Fingerprint | `fingerprint/`: Goodix, Synaptics/Validity, FocalTech, ChromeOS readers, and Broadcom ControlVault 3 (`0a5c:5843`, works on one Latitude 5420). `FINGERPRINT=0` switches it off |
@@ -192,6 +194,9 @@ driver at work, it replaces both:
 
 - **The Vulkan driver** by Mesa's RADV (`tools/radv-android/`). If RADV cannot be used, or with `GPU_VULKAN=swiftshader`, by SwiftShader
   (`tools/swiftshader-android/`), which draws with the processor: slow, but it shows a desktop on almost anything.
+  AMD chips in PCs cannot read ASTC and ETC2, the packed textures of most Android games, so RADV unpacks them. On Vega and older Ryzens it
+  missed the last column or row of some small sizes (thin magenta or black lines); `tools/radv-android/unpack_blocks.c` corrects that, and
+  `tools/vulkan-test/run_unpack.py` checks it with Mesa's stand-in for five AMD chips.
 - **The allocator** (`libminigbm_gralloc.so`, `libgbm.so`) by copies in which a part for another chip answers to `amdgpu`
   (`tools/patch_minigbm.py`).
 
@@ -261,13 +266,18 @@ it installs rEFInd, a start menu for both. Windows' own cannot start our kernel.
 
 **The whole disk.** Four partitions, as on a looper stick. Everything on the disk is lost.
 
-In both cases nothing is written before you have typed the disk's serial number (next to another system, "yes" is enough), and every file is read back and
+In both cases nothing is written before you have typed yes or the disk's serial number, and every file is read back and
 compared at the end.
 
 **Installed already.** The installer offers to update it, which keeps apps, accounts and settings; to install it again; or only to copy its logs. Installations from
 before December 2026 have 8 GiB for the system. The update offers to make that 12 (type `GROW`), which updates from the laptop itself need.
 
 ### Accessibility (screen reader)
+
+The start menu of the stick and the installer are graphical: `installer/bin/dessert-splash panel` draws them and reads the keyboard
+(`tools/bootsplash/panel.c`), `installer/ui.sh` is the side of the scripts. Everything is also written on the text console, which takes over when
+the graphical screen cannot start or ends. Text only: `LEGACY_BOOT_SCREEN=1` in the stick's `dessert.cfg`, or the screen reader. The start menu is
+inside the kernel, so a stick needs a kernel built after 2026-12-31 for a graphical one.
 
 The menu and the installer speak English when the computer has sound that the kernel can use without firmware: most Intel laptops up to 2020
 and some later ones. The serial number is also read one character at a time, and the menu waits a minute. `A11Y=0` switches it off. The parts are Speakup in the
@@ -317,7 +327,7 @@ Every kernel build starts from Google's unchanged source and applies `kernel/pat
 signed if the key for Secure Boot is on the computer.
 
 Tests: `tools/run_tests.sh` runs those that need nothing special. In virtual computers: `kernel/isa_emu_test/run_isa_qemu.py` (the instructions),
-`run_installer_*.py` (the installer), `tools/qemu_boot_test.py` (the whole system up to the desktop) and `tools/qemu_selinux_test.py` (the same with SELinux blocking). `tools/qemu_bt_sleep_test.py` does Bluetooth after deep sleep, with a pretend chip (`tools/bt_sim/`).
+`run_installer_*.py` (the installer), `tools/qemu_installer_ui_test.py` (its graphical screens, with a keyboard), `tools/qemu_boot_test.py` (the whole system up to the desktop) and `tools/qemu_selinux_test.py` (the same with SELinux blocking). `tools/qemu_bt_sleep_test.py` does Bluetooth after deep sleep, with a pretend chip (`tools/bt_sim/`).
 
 ## Updating Googlebook OS
 
@@ -325,7 +335,7 @@ Dessert Toolbox does it on the laptop once a build has been checked here. How to
 
 ## Safety
 
-- The installer can erase a disk. It asks for the serial number first; there is no setting that skips it.
+- The installer can erase a disk. You have to type yes or its serial number first; there is no setting that skips it.
 - This is not a secure device. Keys and passwords are checked by software, the data is readable unless encryption was chosen, and SELinux writes down what it would block
   but lets it pass, unless blocking is on.
 - The kernel executes the missing instructions itself. A mistake there would be one in the kernel.

@@ -65,8 +65,8 @@ final class SoundCard {
         card.addView(about);
         ViewGroup acts = M3.buttonRow(a);
         acts.setPadding(0, M3.dp(a, 8), 0, 0);
-        use = M3.filledButton(a, "Use this sound", v -> save());
-        restart = M3.tonalButton(a, "Restart now", v -> confirmRestart());
+        use = M3.cardButton(a, M3Theme.CORAL, "Use this sound", true, v -> save());
+        restart = M3.cardButton(a, M3Theme.CORAL, "Restart now", true, v -> confirmRestart());
         restart.setVisibility(View.GONE);
         acts.addView(use);
         acts.addView(restart);

@@ -94,7 +94,7 @@ final class DiskCard {
         systemBox.setVisibility(View.GONE);
         logsBox.setVisibility(View.GONE);
         row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
-        clean = M3.chip(a, "Clean up", M3Theme.GREEN, v -> ask());
+        clean = M3.cardButton(a, M3Theme.GREEN, "Clean up", true, v -> ask());
         clean.setSingleLine(true);
         row.addView(clean);
         card.addView(row);

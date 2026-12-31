@@ -5,7 +5,7 @@ Project Dessert x86 loads Google's policy but has always run it in permissive mo
 
 ## Turning it on
 You need an installed system (not live from the stick) with update 202612242024 or newer.
-1. Dessert Toolbox → gear → Experimental → Boot options → Security → **Block with SELinux (beta)**, then **Save**.
+1. Dessert Toolbox → Settings → Developer settings → Security → **Block with SELinux (beta)**, then **Save**.
 2. Restart. Blocking starts with that restart, not before.
 
 If something stops working, turn it off the same way and restart. If the laptop does not finish starting, hold the power button until it turns off

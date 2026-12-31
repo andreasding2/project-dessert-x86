@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PC Cast launcher icon colours (light; values-night/ has the dark set). The donut gear: a dough-coloured gear with pink
+     frosting, a hole in the middle and sprinkles, on a lilac container. -->
+<resources>
+    <color name="ic_launcher_background">#E7DEF7</color> <!-- lilac container -->
+    <color name="ic_launcher_dough">#C98A3B</color>      <!-- gear body / doughnut -->
+    <color name="ic_launcher_frosting">#F3A6C4</color>   <!-- pink frosting -->
+    <color name="ic_launcher_mono">#5B4CA8</color>       <!-- themed-icon glyph -->
+    <color name="sprinkle_a">#7FB685</color>
+    <color name="sprinkle_b">#F4D35E</color>
+    <color name="sprinkle_c">#6EC1E4</color>
+    <color name="sprinkle_d">#E8705A</color>
+</resources>

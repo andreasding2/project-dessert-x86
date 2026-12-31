@@ -455,6 +455,8 @@ dessert_model_opts() {
       echo "options snd_soc_avs ignore_fw_version=1 obsolete_card_names=1" ;;
     # Aspire E5-475G (its product name is empty): black after opening the lid. Its owner needs both; with enable_dc=-1 it came back.
     Acer/AntMan_SK) echo "options i915 enable_dc=0 enable_psr=0" ;;
+    # OmniBook Ultra 14 (Panther Lake): stops while starting with the screen's Panel Replay on; tried with all three off
+    HP/8EB4) echo "options xe enable_psr=0 enable_panel_replay=0 enable_fbc=0" ;;
     # RTL8822CE Wi-Fi: seconds after a sleep the chip no longer left its deep power saving and answered nothing (report b9f49d98)
     "TECNO Mobile Limited/MEGABOOK K16SDA") echo "options rtw88_core disable_lps_deep=1" ;;
     *) return 0 ;;

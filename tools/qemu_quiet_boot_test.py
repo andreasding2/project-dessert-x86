@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""qemu_quiet_boot_test.py: with "Legacy boot screen" off, is the screen black from the kernel's start to Android? (issue 168)
+"""qemu_quiet_boot_test.py: with "Start screen" on Black, is the screen black from the kernel's start to Android? (issue 168)
 
     tools/qemu_quiet_boot_test.py --disk IMG [--kernel BOOTX64.EFI] [--init usb/stage0_init.sh] [--append '...'] [--secs 25] [--crash] [--out DIR]
 
-IMG is an installed disk with LEGACY_BOOT_SCREEN=0, e.g. build/qemu-selinux-on/run.img after KEEP_DISK=1 tools/qemu_selinux_test.py; nothing is written to
+IMG is an installed disk with LEGACY_BOOT_SCREEN=2 (0, the Dessert start screen, has tools/qemu_start_screen_test.py); nothing is written to
 it (-snapshot). The kernel gets no console= here, so stage0 prints on the screen as on a laptop; vga=0x344 gives simpledrm the same kind of
 framebuffer UEFI gives. --init puts another stage0 over the built-in one, to try a change without building a kernel.
 --crash: the kernel is crashed (sysrq c from stage0) and its text MUST be on the screen. Pictures: DIR/NNN.ppm.

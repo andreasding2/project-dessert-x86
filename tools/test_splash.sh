@@ -1,5 +1,5 @@
 #!/bin/sh
-# Host tests for dessert-splash (tools/bootsplash), the update screen of stage0 when "Legacy boot screen" is off, and its wiring.
+# Host tests for dessert-splash (tools/bootsplash), the update screen of stage0 when "Start screen" is not on Text, and its wiring.
 # The updater's side (which steps it shows, rollback, refusal, a missing binary) is in tools/test_system_update.sh ("boot screen");
 # the binary on a real kernel's framebuffer is tools/test_splash_qemu.py.
 set -eu
@@ -12,7 +12,7 @@ check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1"; fi; }
 B=$ROOT/usb/installer/bin/dessert-splash
 
 check "the binary is built from these sources (tools/build_splash.sh)" \
-  "[ \"\$('$B' version)\" = \"\$(cat '$ROOT/tools/bootsplash/dessert_splash.c' '$ROOT/tools/bootsplash/make_assets.py' | sha256sum | cut -c1-64)\" ]"
+  "[ \"\$('$B' version)\" = \"\$(cat '$ROOT/tools/bootsplash/dessert_splash.c' '$ROOT/tools/bootsplash/panel.c' '$ROOT/tools/bootsplash/make_assets.py' '$ROOT/updater-app/res/drawable-night-nodpi/dessert_pattern.png' | sha256sum | cut -c1-64)\" ]"
 check "static, so stage0 can run it" "file '$B' | grep -q 'statically linked'"
 
 # frames: PPM of the asked size, the middle column drawn, the corners background
@@ -38,6 +38,9 @@ for s in 1366x768 1920x1080 1920x1280 2560x1600 3840x2160; do
     check "render $m at $s" "'$B' render '$T/$m' '$T/$m-$s.ppm' $w $h 5 && ppm_ok '$T/$m-$s.ppm' $w $h"
   done
 done
+printf 'mode=start\n' > "$T/s"
+check "the start screen moves" "'$B' render '$T/s' '$T/s1.ppm' 1920 1080 0.9 && '$B' render '$T/s' '$T/s2.ppm' 1920 1080 1.4 && ppm_ok '$T/s1.ppm' 1920 1080 && ! cmp -s '$T/s1.ppm' '$T/s2.ppm'"
+check "start without a framebuffer fails cleanly" "! SPLASH_WAIT=0.3 SPLASH_FB='$T/nofb' '$B' start 2>'$T/err' && grep -q nofb '$T/err'"
 check "the done view differs from the progress view" "! cmp -s '$T/p-1920x1080.ppm' '$T/d-1920x1080.ppm'"
 check "the bar creeps towards 'to' but stays below it" "'$B' render '$T/p' '$T/p0.ppm' 1920 1080 0.5 && '$B' render '$T/p' '$T/p9.ppm' 1920 1080 300 && ! cmp -s '$T/p0.ppm' '$T/p9.ppm'"
 # anything it cannot use is ignored
@@ -50,9 +53,9 @@ check "run without a framebuffer fails cleanly" "! SPLASH_FB='$T/nofb' '$B' run 
 check "run on a file that is not a framebuffer fails cleanly" "! SPLASH_FB='$T/p' '$B' run '$T/p' 2>'$T/err' && grep -q 'not a framebuffer' '$T/err'"
 
 # wiring
-check "dessert.cfg: the Toolbox switch, legacy on by default" "awk '/^#@option LEGACY_BOOT_SCREEN/,/^#@default/' '$ROOT/usb/dessert.cfg' | grep -qx '#@default 1' && awk '/^#@option LEGACY_BOOT_SCREEN/,/^#@default/' '$ROOT/usb/dessert.cfg' | grep -qx '#@type switch'"
+check "dessert.cfg: the Toolbox choice, Dessert by default" "awk '/^#@option LEGACY_BOOT_SCREEN/,/^#@default/' '$ROOT/usb/dessert.cfg' | grep -qx '#@default 0' && awk '/^#@option LEGACY_BOOT_SCREEN/,/^#@default/' '$ROOT/usb/dessert.cfg' | grep -qx '#@values 0=Dessert | 2=Black | 1=Text'"
 check "early_patch.sh hides the console before the updater runs" "awk '/^dessert_quiet_console\$/ { q = NR } /^dessert_sysupdate_stage0\$/ { u = NR } END { exit !(q && u && q < u) }' '$ROOT/usb/early_patch.sh'"
-check "early_patch.sh: only with LEGACY_BOOT_SCREEN=0, wherever dessert.cfg has it (tools/test_quiet_boot.sh)" "sh '$ROOT/tools/test_quiet_boot.sh'"
+check "early_patch.sh: not with LEGACY_BOOT_SCREEN=1, wherever dessert.cfg has it (tools/test_quiet_boot.sh)" "sh '$ROOT/tools/test_quiet_boot.sh'"
 check "the binary ships in update sets (installer/ is in install.sh's DIRS)" "grep -q '^DIRS=.*installer' '$ROOT/usb/install.sh' && git -C '$ROOT' ls-files --error-unmatch usb/installer/bin/dessert-splash"
 
 [ $FAILS = 0 ] && { echo SPLASH_TEST_PASS; exit 0; }

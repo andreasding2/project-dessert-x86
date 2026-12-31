@@ -122,7 +122,7 @@ on others). Choose the USB stick (UEFI). The Project Dessert menu offers:
 >   Windows ask for it. You don't need to: the `Security Violation` screen at the first start is expected ([steps](docs/secure-boot.md)).
 > - **RAID/RST → AHCI:** if the firmware's disk mode is RAID or Intel RST, switching it to AHCI can stop Windows from starting.
 >   Look up "switch to AHCI without reinstalling Windows" first (Dell: *SATA/NVMe Operation*).
-> - **Full clean install** (choice 2 in the installer) erases the **whole** internal disk. It only goes ahead after you type the
+> - **Full clean install** (choice 2 in the installer) erases the **whole** internal disk. It only goes ahead after you type `yes` or the
 >   disk's serial number.
 
 ### Updating
@@ -148,7 +148,7 @@ on others). Choose the USB stick (UEFI). The Project Dessert menu offers:
 | 🟡 | AMD Radeon graphics | Ryzen Vega, RDNA 2 and RDNA 3 through Mesa's RADV Vulkan driver (shipped since update 202612170836); the desktop runs on a Ryzen 5 7530U. Software rendering as the fallback |
 | ✅ | Wi-Fi and Bluetooth | Intel cards, Realtek (RTL8852BE and others) and MediaTek MT7922 confirmed. Drivers and firmware for MT7925, Qualcomm/Killer, Broadcom and Marvell are in too |
 | ✅ | Sound | Intel HDA laptops, the Latitude 7320 (Tiger Lake), Lunar Lake (Yoga Slim 7) and Ryzen laptops with Realtek codecs. SOF/SoundWire for more 10th-14th gen laptops, Cirrus and MAX98390 speaker amps: built in, not yet confirmed |
-| ✅ | Touchpad gestures, keyboard, touchscreen, pen | Intel I2C touchpads, Elantech and Synaptics PS/2. AMD I2C touchpads: driver added in kernel #90, not yet confirmed |
+| ✅ | Touchpad gestures, keyboard, touchscreen, pen | Intel I2C touchpads, Elantech and Synaptics PS/2. AMD I2C touchpads: driver added in kernel #90, not yet confirmed. Elantech PS/2: light taps count since January 2027, not yet confirmed |
 | ✅ | Battery, brightness, keyboard backlight, correct display colours | Plus drivers for Dell fan sensors and Toshiba/Dynabook hotkeys (not yet confirmed) |
 | ✅ | Auto-rotation on 2-in-1s | Confirmed on the Latitude 7320 Detachable and the HP Elite x2 1012 G2. Built in for every convertible with an Intel or AMD sensor hub, Surface Pro 8, and Chromebook convertibles (🟡). Light sensor and compass where present. Tablet mode (on-screen keyboard when the keyboard comes off): built in, not yet confirmed |
 | ✅ | Side volume buttons on tablets | HP Elite x2 1012 G2, Latitude 7320 Detachable |

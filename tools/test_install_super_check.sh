@@ -11,6 +11,7 @@ sed -n '/^SUPER_OK=0$/,/^}$/p' "$ROOT/usb/install.sh" > "$T/fn.sh"
 grep -q '^super_check_stick() {' "$T/fn.sh" || { echo "FAIL: super_check_stick not found in usb/install.sh"; exit 1; }
 say() { echo "$*" >> "$T/said"; }
 ask() { echo "$1" >> "$T/said"; REPLY=$ANSWER; }
+ui_q() { :; }; ui_set() { :; }; ui_item() { :; }; ui_step() { :; }; UI_NOW=0      # the graphical screen (tools/test_installer_ui.sh)
 halt_here() { echo "HALT: $1" >> "$T/said"; exit 3; }
 . "$T/fn.sh"
 fail=0

@@ -26,12 +26,21 @@ mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t tmpfs dev /dev; md
 mknod -m 620 /dev/tty1 c 4 1 2>/dev/null
 echo "FB $(cat /sys/class/graphics/fb0/name 2>/dev/null) $(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null) $(cat /sys/class/graphics/fb0/bits_per_pixel 2>/dev/null)"
 S=/tmp/status
-printf 'mode=progress\ntitle=Installing update\ntext=Installing files\nfooter=Update 202612211200\nfrom=55\nto=70\n' > $S
-/dessert-splash run $S > /tmp/splash.log 2>&1 & P=$!
+printf '\033[2J\033[H' > /dev/tty1; mknod /dev/vcs1 c 7 1 2>/dev/null
+/dessert-splash start 2> /tmp/start.log & P=$!
 sleep 4; echo SHOT1
 read -t 30 x < /dev/ttyS0
+echo "cannot start: a reason" > /dev/tty1; sleep 2
+kill -0 $P 2>/dev/null && echo "START_ENDED no" || echo "START_ENDED yes"
+echo SHOT2
+read -t 30 x < /dev/ttyS0
+cat /tmp/start.log
+printf 'mode=progress\ntitle=Installing update\ntext=Installing files\nfooter=Update 202612211200\nfrom=55\nto=70\n' > $S
+/dessert-splash run $S > /tmp/splash.log 2>&1 & P=$!
+sleep 4; echo SHOT3
+read -t 30 x < /dev/ttyS0
 printf 'mode=done\ntitle=Update installed\ntext=Starting Project Dessert...\nfooter=Update 202612211200\n' > $S.part; mv $S.part $S
-sleep 4; echo SHOT2
+sleep 4; echo SHOT4
 read -t 30 x < /dev/ttyS0
 kill $P; wait $P; echo "SPLASH_RC $?"
 echo "KDMODE $(cat /sys/class/vtconsole/vtcon1/bind 2>/dev/null)"
@@ -93,7 +102,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shots, text = [], ''
     try:
         g = Guest(t)
-        for i, tok in enumerate(('SHOT1', 'SHOT2'), 1):
+        for i, tok in enumerate(('SHOT1', 'SHOT2', 'SHOT3', 'SHOT4'), 1):
             if not g.until(tok): break
             g.qmp('screendump', {'filename': f'/q/shot{i}.ppm'})
             time.sleep(0.5); shots.append(t / f'shot{i}.ppm')
@@ -114,14 +123,17 @@ with tempfile.TemporaryDirectory() as tmp:
     check(lines.get('FB', '').split(' ')[-1:] == ['32'], f'simpledrm fb0 at 32 bpp ({lines.get("FB")})')
     check('dessert-splash: ' in text and 'scale' in text, 'the splash started on fb0')
     got = [s for s in shots if s.exists()]
-    check(len(got) == 2, f'{len(got)} screenshots')
-    if len(got) == 2:
-        w, h, p1 = ppm(got[0]); _, _, p2 = ppm(got[1])
+    check(len(got) == 4, f'{len(got)} screenshots')
+    if len(got) == 4:
+        _, _, s1 = ppm(got[0]); _, _, s2 = ppm(got[1]); w, h, p1 = ppm(got[2]); _, _, p2 = ppm(got[3])
         def px(p, x, y): o = (y * w + x) * 3; return tuple(p[o:o + 3])
         def busy(p, y0, y1):   # points in the middle column that differ from the corner (background)
             bgc = px(p, 5, h - 5)
             return sum(1 for y in range(max(0, y0), min(h, y1), 2) for x in range(max(0, w // 2 - 200), min(w, w // 2 + 200), 4)
                        if max(abs(a - b) for a, b in zip(px(p, x, y), bgc)) > 40)
+        check(busy(s1, h // 2 - 90, h // 2 + 60) > 100, 'the start screen is drawn')
+        check(lines.get('START_ENDED') == 'yes' and 'text on the console' in text, 'text on the console ends the start screen')
+        check(not any(s2[w * 40 * 3:]) and any(s2[:w * 40 * 3]) and s1 != s2, 'and is then readable')
         check(busy(p1, h // 2 - 190, h // 2 + 190) > 300, f'progress view drawn ({w}x{h})')
         bar = [y for y in range(max(0, h // 2 - 60), min(h, h // 2 + 120)) if px(p1, w // 2 - 200, y)[1] > 180]
         check(len(bar) >= 3, 'the progress bar is drawn')

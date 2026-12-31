@@ -166,15 +166,15 @@ check "rollback restores the old set exactly" "[ \"\$(snap)\" = \"\$S1\" ]"
 check "rollback leaves a reason in update.rejected" "grep -rq 'rolled back' '$G/update.rejected'"
 check "SYSUPDATE_ATTEMPTS=1 rolls back after one failed boot" "install_set '$B1' && echo SYSUPDATE_ATTEMPTS=1 >> '$G/dessert.cfg' && inbox '$B2' && boot >/dev/null && [ \$(boot) = 0 ] && [ ! -f '$G/update/state' ] && cmp -s '$B1/files/hook.sh' '$G/hook.sh'"
 
-# --- "Legacy boot screen" off (LEGACY_BOOT_SCREEN=0): the progress screen (installer/bin/dessert-splash, faked here) gets each step
+# --- "Start screen" not on Text (LEGACY_BOOT_SCREEN=0): the progress screen (installer/bin/dessert-splash, faked here) gets each step
 printf '#!/bin/sh\necho "run $$ $*" >> "%s"\nexec sleep 600\n' "$T/splash.rec" > "$T/fakesplash"
 export SYSUPDATE_SPLASH_BIN="$T/fakesplash" SYSUPDATE_SPLASH_RECORD="$T/splash.st"
 splash_reset() { rm -f "$T/splash.rec" "$T/splash.st"; }
 splash_gone() { _p=$(awk '{ print $2; exit }' "$T/splash.rec" 2>/dev/null); [ -n "$_p" ] && ! kill -0 "$_p" 2>/dev/null; }
+install_set "$B1"; echo LEGACY_BOOT_SCREEN=1 >> "$G/dessert.cfg"; inbox "$B2"; splash_reset
+check "boot screen on: no progress screen, the update installs" "[ \$(boot) = 0 ] && [ ! -e '$T/splash.rec' ] && [ ! -e '$T/splash.st' ] && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
 install_set "$B1"; inbox "$B2"; splash_reset
-check "boot screen on (default): no progress screen, the update installs" "[ \$(boot) = 0 ] && [ ! -e '$T/splash.rec' ] && [ ! -e '$T/splash.st' ] && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
-install_set "$B1"; echo LEGACY_BOOT_SCREEN=0 >> "$G/dessert.cfg"; inbox "$B2"; splash_reset
-check "boot screen off: the update installs (exit 0) with the progress screen" "[ \$(boot) = 0 ] && grep -q '^run .* run ' '$T/splash.rec' && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
+check "boot screen off (default): the update installs (exit 0) with the progress screen" "[ \$(boot) = 0 ] && grep -q '^run .* run ' '$T/splash.rec' && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
 check "boot screen off: steps in order, ending with done" "grep '^text=' '$T/splash.st' | uniq | tr '\n' '|' | grep -q '^text=Checking the update|text=Checking that it fits this laptop|text=Preparing the switch|text=Installing files|text=Starting Project Dessert...|\$' && grep '^mode=' '$T/splash.st' | tail -n 1 | grep -qx mode=done"
 check "boot screen off: the bar only goes forward, and names the update" "grep '^from=' '$T/splash.st' | cut -d= -f2 | sort -n -c && grep -qx 'footer=Update 200' '$T/splash.st'"
 check "boot screen off: the splash is stopped when the engine ends" "splash_gone"
@@ -360,7 +360,7 @@ check "cancel removes waiting bundles" "SU stage '$SB' --dessert '$G' >/dev/null
 check "status reports the set and the key" "SU status '$G' | grep -q 'signing key: installed'"
 
 # --- stage writes big files in flushed chunks and records their hashes; the next start skips hashing them only if nothing changed
-mk_src "$T/s3" 16000001 v1; head -c 2621440 /dev/urandom > "$T/s3/usb/firmware/c.bin"
+mk_src "$T/s3" 16000001 v1; { head -c 2621439 /dev/urandom; printf A; } > "$T/s3/usb/firmware/c.bin"   # (ends in A: the Z below is always a change)
 B3=$(build v3 "$T/s3" "$T/t1" 220 --base "$B1/manifest") || bad "build v3"
 SB3() { rm -rf "$G/update.inbox"; (export SYSUPDATE_TEST_CHUNK_MB=1 SYSUPDATE_TEST_CHECKED_MIN=1048576; SU stage "$B3" --dessert "$G") >/dev/null 2>&1 || return 1
   I3=$(ls -d "$G/update.inbox"/dessert86-update-*); SC3=$I3/staged.checked; F3=$I3/files/firmware/c.bin; }
@@ -669,6 +669,40 @@ rm -rf "$T/rg/b" "$RO"/*; SU_LOGCAT=$T/rg/logcat SU_DUMPSYS=$T/rg/dumpsys RP --l
 check "report: no bluetooth.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name bluetooth.txt)\" ]"
 check "report: no apps.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name apps.txt)\" ]"
 check "report: no sound.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name sound.txt)\" ]"
+check "report: no sleep.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name sleep.txt)\" ]"
+# sleep, likewise: which alarms woke the PC, the most first, and what Doze was doing (SU_SYS: a fake /sys)
+mkdir -p "$T/rg/sys/power/suspend_stats"; echo 67 > "$T/rg/sys/power/suspend_stats/success"; echo 's2idle [deep]' > "$T/rg/sys/power/mem_sleep"
+cat > "$T/rg/dumpsys" <<'EOT'
+#!/bin/sh
+case $1 in
+  deviceidle) echo '  mLightEnabled=true  mDeepEnabled=true'; echo '  mCharging=false'; echo '  mState=IDLE_PENDING mLightState=INACTIVE'; echo '    secret.app.on.a.list';;
+  alarm) cat <<'EOA'
+  Pending alarms: secret.app.pending
+  Alarm Stats:
+  1000:android +71ms running, 8 wakeups:
+    +28ms 0 wakes 1 alarms, last -2m54s790ms:
+      *alarm*:android.intent.action.UPDATE_CT_LOGS
+    +16ms 6 wakes 6 alarms, last -45s207ms:
+      *walarm*:WriteBufferAlarm
+  u10a210:com.example.mail +65ms running, 51 wakeups:
+    +65ms 51 wakes 53 alarms, last -1m2s3ms:
+      *walarm*:com.example.mail/.Sync jane.doe@example.com
+
+  Alarm manager stats:
+    REORDER: count=12
+EOA
+  ;;
+  *) exit 1;;
+esac
+EOT
+mkdir -p "$T/rg/proc/77/fdinfo" "$T/rg/proc/88/fdinfo"; printf 'com.example.radio\0--flag\0' > "$T/rg/proc/77/cmdline"; printf 'quiet.app\0' > "$T/rg/proc/88/cmdline"
+printf 'pos:\t0\nclockid: 9\nticks: 0\nsettime flags: 01\nit_value: (95, 5)\nit_interval: (120, 0)\n' > "$T/rg/proc/77/fdinfo/5"
+printf 'clockid: 8\nit_value: (0, 0)\nit_interval: (0, 0)\n' > "$T/rg/proc/77/fdinfo/6"; printf 'clockid: 1\nit_value: (3, 0)\nit_interval: (0, 0)\n' > "$T/rg/proc/88/fdinfo/4"
+rm -rf "$T/rg/b" "$RO"/*; SU_PROC=$T/rg/proc SU_SYS=$T/rg/sys SU_LOGCAT=true SU_DUMPSYS=$T/rg/dumpsys RP > /dev/null 2>&1; mkdir -p "$T/rg/b"; tar -C "$T/rg/b" -xzf "$RO"/*.tar.gz; RB=$(ls -d "$T/rg/b"/dessert86-report-*)/system/sleep.txt
+check "report: sleep.txt names the alarms that woke the PC, the most first" "[ \"\$(grep -E 'WriteBufferAlarm|example.mail' '$RB' | awk '{print \$1}' | tr '\n' ' ')\" = '51 6 ' ] && grep -q 'u10a210:com.example.mail' '$RB' && ! grep -q UPDATE_CT_LOGS '$RB'"
+check "report: sleep.txt has the number of sleeps, their kind and Doze" "grep -q '^sleeps since the start: 67' '$RB' && grep -q '\[deep\]' '$RB' && grep -q 'mState=IDLE_PENDING' '$RB'"
+check "report: sleep.txt lists who holds a waking timer, also one Android's list does not have" "grep -qx '77 com.example.radio: due in 95 s, every 120 s' '$RB' && grep -qx '77 com.example.radio: not set' '$RB' && ! grep -q quiet.app '$RB'"
+check "report: sleep.txt has no address and no other apps" "[ -s '$RB' ] && ! grep -qE 'jane|secret' '$RB'"
 # sound, likewise only in a report a person sends: cards, USB streams, outputs; no Bluetooth device's name
 mkdir -p "$T/rg/asound/card1"; echo ' 1 [Dock           ]: USB-Audio - Logi Dock' > "$T/rg/asound/cards"; echo 046d:0af4 > "$T/rg/asound/card1/usbid"; echo 'Status: Running' > "$T/rg/asound/card1/stream0"
 cat > "$T/rg/dumpsys" <<'EOT'

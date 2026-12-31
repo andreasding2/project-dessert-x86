@@ -98,8 +98,8 @@ fi
   printf '\nWARNING: Google'"'"'s system cannot start on this computer: its processor (%s) has no AVX2.\n' "$DETECTED_CPU_NAME"
 
 # ---- where it comes from. tools/build_windows.py and tools/publish_system_update.sh read these lines too
-REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k136   # r41 = usb/modules of kernel #136 (6.18.70-dessert-whl)
-MODS=dessert86-modules-6.18.70-dessert-whl-r41.tar.xz;            MODS_SHA=0c27e028c6664f8be60dcd8c97077293fb25b514be89519ebc59ec857b6f1637
+REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k142   # r47 = usb/modules of kernel #142 (6.18.70-dessert-whl)
+MODS=dessert86-modules-6.18.70-dessert-whl-r47.tar.xz;            MODS_SHA=d333f6fc4f080e9196825add8bf74e81e839cb2891c09d05358294938e1e63d2
 # Firmware r8 = r7 + the sensor hub firmware of Dell, HP and Lenovo laptops with Lunar and Panther Lake (usb/firmware/intel/ish).
 REL_FW=https://github.com/Stark869/project-dessert-x86/releases/download/firmware-r8
 FW=dessert86-firmware-9a2a3333-sof2026.09.2-r8.tar.xz;      FW_SHA=3143401b43f9117e204b7da33c0eb71e5c9214f39623f3c32ff85a667778d71e
@@ -113,8 +113,8 @@ KSUD=lib/x86_64/libksud.so;                                 KSUD_SHA=6d04fdfb273
 # The Dessert Toolbox app (updater-app/, signed with the project's key, so only the maintainer can build it): without it an install gets no
 # updates. A usb/dessert86-updater.apk built here (updater-app/build.sh) is used as it is; a new app version = a new dessert-toolbox-rN release
 # and these pins (tools/publish_system_update.sh warns when the app it publishes is not the pinned one).
-REL_TOOLBOX=https://github.com/Stark869/project-dessert-x86/releases/download/dessert-toolbox-r6
-TOOLBOX_APK=dessert-toolbox-2.3.0-r6.apk;                         TOOLBOX_SHA=1262f8963dd5c1d12eff8fbc68672ef25b8f8faf5f7afc212a7ca375e6335fdc
+REL_TOOLBOX=https://github.com/Stark869/project-dessert-x86/releases/download/dessert-toolbox-r7
+TOOLBOX_APK=dessert-toolbox-3.0-r7.apk;                         TOOLBOX_SHA=88bdf60b1f8794c33953c4fb9ded12c2c53f167fbb595298a55a3ff07a987a34
 # Intel's public IPU6 camera pack (tools/ipu6hal/build_public_pack.sh: Intel's HAL, libraries and tuning from Intel's public repositories,
 # redistributable): usb/ipu6pub/ gets its root.tgz and licences, for MIPI cameras on IPU6 laptops other than the 7320
 # (installer/bin/ipu6-intel-camera.sh). Optional: without it those cameras stay off.
@@ -127,8 +127,8 @@ SWR=dessert86-swiftshader-r1.tar.xz;                       SWR_SHA=da0dab0b6a239
 # RADV (Mesa's AMD Vulkan driver) as an Android Vulkan HAL (tools/radv-android/build.sh, patch_mesa.py), Mesa 26.3.3: on AMD laptops hook.sh
 # binds it instead of SwiftShader, so the GPU draws (GPU_VULKAN=swiftshader goes back). patched/vulkan.radv.NOTICE.txt: source and licence.
 # With it patched/radeonsi_drv_video.so (VK=amd_video), which lets the graphics card decode video (AMD_VIDEO=1 in dessert.cfg).
-REL_RADV=https://github.com/Stark869/project-dessert-x86/releases/download/radv-r3
-RADV=dessert86-radv-r3.tar.xz;                             RADV_SHA=59744f3cd848d93bda755af0339d5652e408d971b3ff0b04fa4fb260b2edbe63
+REL_RADV=https://github.com/Stark869/project-dessert-x86/releases/download/radv-r4
+RADV=dessert86-radv-r4.tar.xz;                             RADV_SHA=d49b41d56c89248d3b39e1fe8848c54016c52aa08872af5b4b4ee4c9088e720a
 # hasvk (Mesa's Vulkan driver for 4th/5th gen Intel graphics, Haswell and Broadwell; VK=intel_hasvk tools/radv-android/build.sh): hook.sh binds it
 # instead of SwiftShader there, so the GPU draws (GPU_VULKAN=swiftshader goes back). patched/vulkan.hasvk.NOTICE.txt: source, credits, licence.
 REL_HASVK=https://github.com/Stark869/project-dessert-x86/releases/download/hasvk-r2
@@ -150,7 +150,7 @@ have_mods() {
 }
 have_swr() { [ -f usb/patched/vulkan.swiftshader.so ] && [ -f usb/patched/vulkan.swiftshader.NOTICE.txt ]; }
 have_fw() { [ -f usb/firmware/ath11k/QCA6698AQ/hw2.1/amss.bin ]; }     # new in this set, so that an older one is replaced
-have_radv() { [ -f usb/patched/vulkan.radv.so ] && grep -a -q 'Mesa 26\.3\.3 ' usb/patched/vulkan.radv.so && [ -f usb/patched/radeonsi_drv_video.so ]; }
+have_radv() { [ -f usb/patched/vulkan.radv.so ] && grep -a -q 'DESSERT_RADV_UNPACK=1' usb/patched/vulkan.radv.so && [ -f usb/patched/radeonsi_drv_video.so ]; }
 have_hasvk() { [ -f usb/patched/vulkan.hasvk.so ] && grep -a -q 'DESSERT_HASVK=2' usb/patched/vulkan.hasvk.so; }
 have_ksu() { [ -f usb/ksu/manager.apk ] && [ -f usb/ksu/ksud ]; }
 have_parts() {

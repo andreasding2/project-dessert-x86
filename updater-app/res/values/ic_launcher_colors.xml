@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher icon colours, light theme (values-night/ has the dark ones). MD3 baseline tones of the app's blue. -->
+<!-- Launcher icon colours, the light theme: blue frosting on an amber toolbox, on pale blue. -->
 <resources>
-    <color name="ic_launcher_background">#D3E3FD</color> <!-- primary container, tone 90 -->
-    <color name="ic_launcher_body">#1F1F1F</color>       <!-- laptop lid and base -->
-    <color name="ic_launcher_display">#0B57D0</color>    <!-- primary, tone 40 -->
-    <color name="ic_launcher_glyph">#FFFFFF</color>      <!-- sync arrows: on primary -->
+    <color name="ic_launcher_background">#E3EDFA</color>
+    <color name="ic_launcher_frosting">#A9CBF3</color>
+    <color name="ic_launcher_frosting_line">#2F5F9E</color>
+    <color name="ic_launcher_box">#F6D183</color>
+    <color name="ic_launcher_box_line">#8A5F1E</color>
+    <color name="ic_launcher_latch">#FFF6DF</color>
+    <color name="ic_launcher_cherry">#E8838A</color>
+    <color name="ic_launcher_cherry_line">#B5525A</color>
+    <!-- behind the icon while the app starts: M3Theme.surface -->
+    <color name="start_screen">#FBFAF5</color>
 </resources>

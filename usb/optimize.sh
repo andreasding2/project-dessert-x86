@@ -305,7 +305,7 @@ dessert_touchpad_defaults() {
 # --- end touchpad defaults ---
 # --- quiet shutdown (tested by tools/test_quiet_shutdown.sh) ---
 # When Android's display service stops, the text console comes back with whatever stage0 and the kernel wrote, and init's last steps
-# (sysrq) and "reboot: Power down" print there at any log level. With "Legacy boot screen" off (LEGACY_BOOT_SCREEN=0, hook.sh:
+# (sysrq) and "reboot: Power down" print there at any log level. With "Start screen" Dessert (the default) or black (hook.sh:
 # ro.dessert.legacy_boot_screen=0) make black that console's default text colour (ESC[8] stores it), so its text is black on black (issue 168).
 # Not the palette (ESC]P): the kernel ignores that while Android owns the display. Only once Android runs: stage0's failure menu, before
 # that, stays readable. A kernel crash is still saved to pstore. TTY1= is only for the test.

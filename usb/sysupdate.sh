@@ -73,14 +73,14 @@ su_cleanup_tmp() { [ -n "${W:-}" ] && rm -rf "$W"; W=; }
 trap 'su_splash_stop; su_cleanup_tmp' EXIT
 
 # ---------------------------------------------------------------------------------------------------------------- boot screen
-# "Legacy boot screen" off (LEGACY_BOOT_SCREEN=0 in dessert.cfg, Toolbox > Settings > Boot options > Display): stage0 shows no text,
+# "Start screen" Dessert (the default) or black (not LEGACY_BOOT_SCREEN=1, text; Toolbox > Settings > Display): stage0 shows no text,
 # and while this installs, undoes or refuses an update installer/bin/dessert-splash (tools/bootsplash) draws a progress screen in
 # place of su_tty's lines. The splash only reads a status file: if it is missing or fails, the screen stays black and the update
 # goes on exactly as before. Its own output: logs/boot-N/splash.txt. Tests: SYSUPDATE_SPLASH_BIN (a fake splash) and
 # SYSUPDATE_SPLASH_RECORD (every status written is appended there); no hold in test mode.
 SU_SPLASH=0; SU_SPLASH_PID=; SU_SPLASH_HOLD=0; SU_SPLASH_TITLE=; SU_SPLASH_FOOTER=; SU_SPLASH_PCT=
 su_splash_init() { # G
-  [ "$(sed -n 's/^LEGACY_BOOT_SCREEN=//p' "$1/dessert.cfg" 2>/dev/null | tail -n 1)" = 0 ] && SU_SPLASH=1
+  [ "$(sed -n 's/^LEGACY_BOOT_SCREEN=//p' "$1/dessert.cfg" 2>/dev/null | tail -n 1)" = 1 ] || SU_SPLASH=1
   su_splash_footer
 }
 su_splash_footer() { # "Update 202612211200" from update/staged.name (dessert86-update-<12-digit seq>-<id>)
@@ -1600,6 +1600,31 @@ cmd_report() {
       timeout 10 "${SU_LOGCAT:-logcat}" -d -b main,system 2>/dev/null | grep -a -E 'DesktopAudio(Volume|DeviceObserver)Service: |UsbAlsa|dras.*([Uu][Ss][Bb]|[Ee]rror|[Ff]ail)' | tail -n 200
     } | sed -E '/BLUETOOTH|BLE_|type=(7|8|26|27|30)[,;]/s/"[^"]*"|name=[^,]*/(name left out)/g' | su_report_redact "$W/redact.map" > "$R/system/sound.txt"
   fi
+  # Sleep, only in a report a person sends (laptops that wake every few minutes; the kernel only says "an alarm"): which alarms woke the PC since the
+  # start, the most first, and how far Doze had come. Android counts this anyway, so it costs nothing until a report is made. SU_SYS: a fake /sys.
+  if [ -z "$_rl" ] && { [ -z "$SU_TEST" ] || [ -n "$SU_DUMPSYS" ]; }; then
+    { echo "sleeps since the start: $(cat "${SU_SYS:-/sys}/power/suspend_stats/success" 2>/dev/null), refused: $(cat "${SU_SYS:-/sys}/power/suspend_stats/fail" 2>/dev/null)"
+      echo "kind of sleep: $(cat "${SU_SYS:-/sys}/power/mem_sleep" 2>/dev/null)"
+      echo "== Doze"
+      timeout 10 "${SU_DUMPSYS:-dumpsys}" deviceidle 2>/dev/null | grep -a -E '^ *m(LightEnabled|Charging|State|NextAlarmTime|ScreenOn|ForceIdle)='
+      echo "== alarms that woke the PC: times, owner, alarm, last time"
+      timeout 20 "${SU_DUMPSYS:-dumpsys}" alarm 2>/dev/null | awk '
+        /^ *Alarm Stats:/ { on = 1; next }
+        !on { next }
+        /^ *Alarm manager stats:/ { exit }
+        / running, [0-9]+ wakeups:/ { who = $1; next }
+        / wakes [0-9]+ alarms/ { n = 0; for (i = 2; i <= NF; i++) if ($i == "wakes") n = $(i - 1); last = $NF; sub(/:$/, "", last); next }
+        /^ *\*w?alarm\*:/ && n > 0 { sub(/^ */, ""); print n, who, $0, last; n = 0 }' | sort -rn | head -n 40
+      # Android's list does not have the timers a program sets by itself (clock 8 or 9 of timerfd_create wakes the PC, the others do not)
+      echo "== programs with a waking timer of their own (system_server's are the alarms above)"
+      for _p in "${SU_PROC:-/proc}"/[0-9]*; do
+        for _f in $(grep -lsE '^clockid: [89]$' "$_p"/fdinfo/*); do
+          awk -v who="${_p##*/} $(tr '\0' ' ' < "$_p/cmdline" 2>/dev/null | cut -d' ' -f1)" -F'[(,]' '/^it_value/ { v = $2 + 0; set = $2 + $3 } /^it_interval/ { i = $2 + 0 }
+            END { print who ": " (set ? "due in " v " s" (i ? ", every " i " s" : "") : "not set") }' "$_f" 2>/dev/null
+        done
+      done
+    } | su_report_redact "$W/redact.map" > "$R/system/sleep.txt"
+  fi
   # Apps, only in a report a person sends (Chrome that keeps asking "wait or close", report b8eca950, came with nothing about it): which app stopped
   # answering or crashed, what Android gave as the reason, where the app's main thread stood, and errors of the video and camera services. The rest of
   # the log and of a trace stays out: it can hold what somebody was reading. SU_ANR: another /data/anr for the test.
@@ -1679,6 +1704,7 @@ cmd_report() {
     echo "- system/update-status.txt, update-history.txt, update-state: the updater's own records. dessert.cfg: this laptop's settings."
     [ -f "$R/system/bluetooth.txt" ] && echo "- system/bluetooth.txt: Bluetooth scans and links when the report was made (from dumpsys bluetooth_manager, no device names)."
     [ -f "$R/system/sound.txt" ] && echo "- system/sound.txt: sound cards, USB sound devices and the outputs Android had when the report was made (no Bluetooth device names)."
+    [ -f "$R/system/sleep.txt" ] && echo "- system/sleep.txt: how often the PC slept and which alarms woke it since the start, the most first, and which programs hold a waking timer."
     [ -f "$R/system/apps.txt" ] && echo "- system/apps.txt: apps that crashed or stopped answering, where their main thread stood, and errors of the video and camera services (no web addresses)."
     echo "- system/manifest-head.txt: the installed set's header (seq, Google build, commit). getprop.txt, now.txt: build properties, memory, disk."
     echo

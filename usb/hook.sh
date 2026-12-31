@@ -1349,11 +1349,28 @@ dessert_charge_limit() { # $1 = CHARGE_LIMIT, $2 = power_supply dir (tests), $3 
   ) &
 }
 # --- end charge limit ---
+
+# COLOR_DEPTH=8 or 10: no screen gets more bits per colour. The kernel's switch for it (kernel/small_changes.py, color_depth) works at the next
+# mode change, and Android's first one comes after this. BPC_PARAM is for tests.
+dessert_color_depth() {
+  _cd=${BPC_PARAM:-/sys/module/drm/parameters/dessert_max_bpc}
+  case "${COLOR_DEPTH:-auto}" in
+    auto) return 0 ;;
+    8|10) ;;
+    *) log "hook: colour depth: COLOR_DEPTH=$COLOR_DEPTH is not auto, 8 or 10"; return 0 ;;
+  esac
+  if [ -e "$_cd" ] && echo "$COLOR_DEPTH" 2>/dev/null > "$_cd"; then
+    log "hook: colour depth: at most $COLOR_DEPTH bits per colour on every screen"
+  else
+    log "hook: colour depth: this kernel has no switch for it"
+  fi
+}
 dessert_charge_limit "${CHARGE_LIMIT:-}"
 
 dessert_configure_boot_debug
 dessert_configure_appcast_debug
 dessert_configure_dock_login
+dessert_color_depth
 dessert_ntfs ${NEWROOT:-/new}/system/bin/vold
 dessert_hwc ${NEWROOT:-/new}/vendor/bin/hw/android.hardware.composer.hwc3-service.drm
 dessert_login_on_monitor ${NEWROOT:-/new}/system_ext/priv-app/SystemUITitan/SystemUITitan.apk
@@ -1787,6 +1804,27 @@ dessert_apps_rc() {
   log "hook: bundled apps install service queued ($(ls "$G/apps"/*.apk 2>/dev/null | wc -l | tr -d ' ') apk)"
 }
 
+# PC Cast (pc-cast/, docs/superpowers/specs/2026-12-31-pc-cast-design.md): cast this screen to a phone and let the phone
+# drive it. When dessert/pc-cast.apk and dessert/pc-cast-uinput-helper are on the volume: at boot_completed, install the
+# unprivileged laptop app with pm and launch the root uinput helper it talks to (pccast_install.sh does both). Root init
+# service (explicit seclabel; init refuses a service without one), oneshot/disabled, started from the on
+# property:sys.boot_completed=1 block below. No "$" in these .rc lines (init reads it as a property).
+dessert_pccast_rc() {
+  DESSERT_PCCAST_RC=; DESSERT_PCCAST_START=
+  [ -f "$G/pccast_install.sh" ] || return 0
+  [ -s "$G/pc-cast.apk" ] && [ -s "$G/pc-cast-uinput-helper" ] || return 0
+  [ "${PC_CAST:-0}" = 1 ] || { log "hook: pccast: off (PC_CAST=0, beta)"; return 0; }
+  DESSERT_PCCAST_RC="service dessert_pccast_install /postinstall/busybox sh /postinstall/dessert/pccast_install.sh /postinstall/dessert $N
+    user root
+    group root
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+"
+  DESSERT_PCCAST_START="    start dessert_pccast_install"
+  log "hook: PC Cast install/helper service queued (pc-cast.apk)"
+}
+
 # --- gamebar service (tools/test_gamebar.sh) ---
 # Dessert Game Bar's helper (gamebar-app/, usb/gamebar_prep.sh): a process of the shell user that injects the game keys' touches
 # for the installed app (apps_install.sh installs it from apps/dessert-gamebar.apk). dessert_gamebar_prep (root, oneshot) copies
@@ -1896,6 +1934,16 @@ dessert_touchpad_lines() {
       printf 'gestureProp.%s\n' 'Compute_Surface_Area_from_Pressure = 0' 'Max_Finger_Stationary_Speed = 50.0' \
         'Pressure_Calibration_Offset = 0.0' 'Pressure_Calibration_Slope = 3.1416' 'Tap_Minimum_Pressure = 10.0' 'Palm_Pressure = 20000.0' \
         'Max_Allowed_Pressure_Change_Per_Sec = 1000000.0' 'Max_Hysteresis_Pressure_Per_Sec = 1000000.0' ;;
+    0002:000e)
+      # Elantech touchpads on the old PS/2 connection (ThinkPad T14s Gen 1 AMD and others). They report little pressure: Linux counts a touch
+      # from 10, Android a tap only from 25. And they measure a finger in steps of about 4.3 mm: four are normal, but five already were a
+      # palm (limit 21.2 mm). The TrackPoint of such a laptop has the same numbers and takes no notice. Values found by CapivaOS (issue 748).
+      printf 'gestureProp.%s\n' 'Tap_Minimum_Pressure = 10.0' 'Palm_Width = 29.0' ;;
+    27c6:0d43)
+      # Dell Inspiron 15 3520, a Goodix I2C-HID touchpad (hid-multitouch): a light tap registers a pressure below Android's default
+      # tap threshold of 25, so roughly every other tap was dropped (about two taps for one click), with or without the flick setting.
+      # Lower the threshold to the floor the kernel counts a touch from; a firmer press still clicks as before.
+      printf 'gestureProp.%s\n' 'Tap_Minimum_Pressure = 10.0' ;;
   esac
 }
 
@@ -2150,12 +2198,20 @@ $(dessert_init_write_rc $1 /data/system/devices/idc/Vendor_$2_Product_$3.idc)
   fi
   for _tp in $(dessert_touchpads); do
     _tpl=$(dessert_touchpad_lines $_tp)
-    [ -n "$_tpl" ] || continue
+    if [ -z "$_tpl" ]; then
+      # the file of an earlier start stays in /data and would go on working with the switch off
+      IDCRC="$IDCRC
+    rm /data/system/devices/idc/Vendor_${_tp%:*}_Product_${_tp#*:}.idc"
+      log "hook: input device $_tp: Android's own touchpad settings"; continue
+    fi
     printf '%s\n' 'touch.deviceType = touchPad' 'device.internal = 1' "$_tpl" > $L/touchpad-${_tp%:*}-${_tp#*:}.idc
     dessert_idc $L/touchpad-${_tp%:*}-${_tp#*:}.idc ${_tp%:*} ${_tp#*:} "touchpad, $(printf '%s\n' "$_tpl" | wc -l) settings"
   done
   if [ "${TOUCHPAD_FLICK:-1}" != 0 ]; then
     [ ! -f $G/surface/Vendor_045e_Product_0c9f.idc ] || dessert_idc $G/surface/Vendor_045e_Product_0c9f.idc 045e 0c9f "Surface touchpad"
+  elif [ -f $G/surface/Vendor_045e_Product_0c9f.idc ]; then
+    IDCRC="$IDCRC
+    rm /data/system/devices/idc/Vendor_045e_Product_0c9f.idc"
   fi
   [ -z "$IDCRC" ] || IDCRC="    mkdir /data/system 0775 system system
     mkdir /data/system/devices 0775 system system
@@ -2258,6 +2314,7 @@ $(dessert_init_write_rc $1 /data/system/devices/idc/Vendor_$2_Product_$3.idc)
   dessert_gps_select
   dessert_ath11k_wifi_tuning
   dessert_apps_rc
+  dessert_pccast_rc
   dessert_gamebar_rc
   dessert_icons_rc
   FPRC=
@@ -2472,6 +2529,8 @@ $DESSERT_SYSUPDATE_RC
 
 $DESSERT_APPS_RC
 
+$DESSERT_PCCAST_RC
+
 $DESSERT_GAMEBAR_RC
 $DESSERT_ICONS_RC
 
@@ -2548,6 +2607,7 @@ $DESSERT_TABLET_MODE_START
 $DESSERT_PCTOOL_START
 $DESSERT_SYSUPDATE_START
 $DESSERT_APPS_START
+$DESSERT_PCCAST_START
 $DESSERT_GAMEBAR_START
 $DESSERT_ICONS_START
     start dessert_gservices_ota
@@ -2765,7 +2825,7 @@ service dessert_refresh /system/bin/sh -c "[ '$PEAK_REFRESH' = 0 ] && exit 0; sh
     oneshot
     disabled
 
-# Wi-Fi slow after sleep with Intel's Wi-Fi 7 driver: reconnect once after a resume (usb/wifi_resume.sh, logs/boot-N/wifi-resume.txt).
+# Slow Wi-Fi with Intel cards: reconnect after a sleep, or when the link stays slow (usb/wifi_resume.sh, logs/boot-N/wifi-resume.txt).
 service dessert_wifi_resume /system/bin/sh /postinstall/dessert/wifi_resume.sh /postinstall/dessert/logs/boot-$N/wifi-resume.txt ${WIFI_RESUME:-auto}
     user root
     group root net_admin
@@ -3100,8 +3160,8 @@ dessert_slow_disk "$(awk -v g="$G/" 'index(g, $2 "/") == 1 && $1 ~ /^\/dev\// { 
   [ "${DEVICE_POWER_SAVING:-0}" = 1 ] && echo "ro.dessert.device_power_saving=1"
   # Read by optimize.sh (dessert_touchpad_defaults): TOUCHPAD_DEFAULTS=0 keeps Google's touchpad defaults.
   [ "${TOUCHPAD_DEFAULTS:-1}" = 0 ] && echo "ro.dessert.touchpad_defaults=0"
-  # Read by optimize.sh (dessert_quiet_shutdown): "Legacy boot screen" off also keeps the shutdown free of text.
-  [ "${LEGACY_BOOT_SCREEN:-1}" = 0 ] && echo "ro.dessert.legacy_boot_screen=0"
+  # Read by optimize.sh (dessert_quiet_shutdown): "Start screen" Dessert or black also keeps the shutdown free of text.
+  [ "${LEGACY_BOOT_SCREEN:-0}" != 1 ] && echo "ro.dessert.legacy_boot_screen=0"
   # Read by optimize.sh (dessert_battery_apps): BATTERY_OPTIMIZE_GOOGLE=1 takes Chrome and the Google app off the battery allowlist.
   [ "${BATTERY_OPTIMIZE_GOOGLE:-0}" = 1 ] && echo "ro.dessert.battery_optimize_google=1"
   # Read by optimize.sh (dessert_appcast): HIDE_APPCAST=0 keeps App Cast UI entries; DISABLE_PHONEHUB=1 disables com.google.ambient.streaming.

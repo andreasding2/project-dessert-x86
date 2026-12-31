@@ -76,6 +76,12 @@ y: IIO IIO_BUFFER IIO_TRIGGER IIO_TRIGGERED_BUFFER IIO_KFIFO_BUF
 m: INTEL_ISH_HID INTEL_ISH_FIRMWARE_DOWNLOADER !AMD_SFH_HID HID_SENSOR_HUB HID_SENSOR_IIO_COMMON HID_SENSOR_IIO_TRIGGER
 m: HID_SENSOR_ACCEL_3D HID_SENSOR_GYRO_3D HID_SENSOR_MAGNETOMETER_3D HID_SENSOR_ALS HID_SENSOR_PROX HID_SENSOR_INCLINOMETER_3D
 m: HID_SENSOR_DEVICE_ROTATION HID_SENSOR_CUSTOM_SENSOR
+# Tablets and handhelds that have no HID sensor hub carry an I2C accelerometer/IMU instead. dessert-autorotate reads any IIO
+# accelerometer, so these give it auto-rotation; each binds only where its chip sits on the I2C bus (coldplug loads them by modalias).
+m: BMI160_I2C BMI323_I2C BMC150_ACCEL KXCJK1013 MXC4005 INV_MPU6050_I2C INV_ICM42600_I2C
+# GPD handheld fan and temperatures (gpd-fan): hwmon, so the Game Bar shows them. Its dmi table reaches modules.alias, so
+# dessert_dmi_modules in hwdetect.sh loads it on a GPD machine (no explicit rule, like the other dmi-matched drivers).
+m: SENSORS_GPD
 
 ## Wi-Fi, network, modems
 m: CFG80211 MAC80211
@@ -105,11 +111,16 @@ m: BT_ATH3K
 y: BT_HCIBTUSB_AUTOSUSPEND BT_HCIBTUSB_BCM BT_HCIBTUSB_MTK BT_HCIBTUSB_RTL
 
 ## Sound: HD audio
-# The controller, Realtek and HDMI are built in. RECONFIG and HWDEP: usb/hwdetect.sh changes speaker pins through sysfs (HDA_PINS).
+# Every analog HDA codec driver is built in, not a module. The HDA codec binds during the controller's probe, before usb/hwdetect.sh
+# coldplug could modprobe anything, so a modular codec driver never claims its codec: the codec falls back to the generic parser, which
+# mis-reads the pins and leaves the speaker and mic dead (a Cirrus CS8409 on a Dell Inspiron 15 3520 came up "Generic" and silent).
+# Realtek and HDMI were already built in for this reason; the rest follow. RECONFIG and HWDEP: hwdetect.sh changes speaker pins (HDA_PINS).
 y: SND_HDA_INTEL SND_HDA_GENERIC SND_HDA_CODEC_REALTEK SND_HDA_CODEC_ALC269 SND_HDA_CODEC_HDMI SND_HDA_CODEC_HDMI_INTEL SND_HDA_I915
 y: SND_HDA_RECONFIG SND_HDA_HWDEP
-m: SND_HDA_CODEC_CIRRUS SND_HDA_CODEC_CS420X SND_HDA_CODEC_CS421X SND_HDA_CODEC_CS8409 SND_HDA_CODEC_CONEXANT SND_HDA_CODEC_SIGMATEL
-m: SND_HDA_CODEC_VIA SND_HDA_CODEC_ANALOG SND_HDA_CODEC_CMEDIA SND_HDA_CODEC_SI3054 SND_HDA_CODEC_SENARYTECH SND_HDA_CODEC_CA0132
+y: SND_HDA_CODEC_CIRRUS SND_HDA_CODEC_CS420X SND_HDA_CODEC_CS421X SND_HDA_CODEC_CS8409 SND_HDA_CODEC_CONEXANT SND_HDA_CODEC_SIGMATEL
+y: SND_HDA_CODEC_VIA SND_HDA_CODEC_ANALOG SND_HDA_CODEC_CMEDIA SND_HDA_CODEC_SENARYTECH SND_HDA_CODEC_CA0132
+# SI3054 is a softmodem codec, not audio, so it stays modular (nothing falls back to it).
+m: SND_HDA_CODEC_SI3054
 # Amplifiers next to the codec. Two or four share one firmware entry; SERIAL_MULTI_INSTANTIATE makes a device of each (issue 39).
 y: SND_HDA_SCODEC_COMPONENT
 m: !SERIAL_MULTI_INSTANTIATE SND_HDA_SCODEC_CS35L41_I2C SND_HDA_SCODEC_CS35L41_SPI SND_HDA_SCODEC_CS35L56_I2C SND_HDA_SCODEC_CS35L56_SPI

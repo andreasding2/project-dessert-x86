@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * The boot options (Settings > Experimental > Boot options): parses the root service's cfg-read answer, i.e. the "#@" tag lines of
+ * The boot options (the Settings and Developer settings pages): parses the root service's cfg-read answer, i.e. the "#@" tag lines of
  * dessert.cfg.default and dessert.cfg's current values (docs/superpowers/specs/2026-12-02-dessert-cfg-editor-design.md). The same grammar and
  * value checks as usb/sysupdate.sh (su_cfg_catalog, su_cfg_check); tools/test_cfg_editor.sh checks that both give the same verdicts.
  * The root service checks every value again before it writes anything: this copy only lets the screen explain a refusal early.
@@ -165,9 +165,11 @@ public final class CfgOptions {
     /** Whether the option belongs on this laptop (#@device is the exact DMI product name). */
     public static boolean shown(Option o, String dmi) { return o.device == null || o.device.equals(dmi); }
 
-    /** The group shown in a tab of its own (Settings > System flags) instead of under Boot options. */
-    public static final String FLAGS = "System flags";
-    public static boolean isFlag(Option o) { return FLAGS.equals(o.group); }
+    /** The groups of the Developer settings page; what is marked as unfinished is there too, everything else is on the Settings page. */
+    private static final java.util.List<String> DEVELOPMENT = java.util.Arrays.asList("System flags", "Diagnostics", "Security", "Memory");
+    public static boolean isDevelopment(Option o) {
+        return DEVELOPMENT.contains(o.group) || o.label.contains("(experimental)") || o.label.contains("(beta)");
+    }
 
     /** The value dessert.cfg sets, else the option's #@default (what the boot scripts do when the key is absent). */
     public static String value(Parsed p, Option o) {

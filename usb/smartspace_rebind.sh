@@ -8,7 +8,8 @@
 # lock screen is already up: at once when the screen is also off, else once it has stayed locked for LOCKED_WAIT
 # seconds (not while someone types their PIN). Never while unlocked: boot 7 of update 99 (2026-12-16) restarted it
 # 11 s after the first unlock and the lock screen came back. A secured user's Google services only start after that
-# first unlock, so in practice this waits for the next lock (screen timeout, lid, power key). State: the last
+# first unlock, so in practice this waits for the next lock (screen timeout, lid, power key). And never while an app is open: the
+# windows of open apps go with SystemUI and the launcher, and after standby everything somebody had open was gone. State: the last
 # wm_set_keyguard_shown event ([display,showing,aod,goingAway,...]) and screen_toggled in the events log. Same idea as n0white/gbos-x86 222854c. hook.sh's dessert_smartspace_rebind, at
 # boot_completed, root, shell domain. SMARTSPACE_REBIND=0 in dessert.cfg = off. Log: logs/boot-N/smartspace.txt.
 #   smartspace_rebind.sh LOG
@@ -30,6 +31,14 @@ lock_state() {
     /screen_toggled/ { sc = $NF }
     END { if (kg == "1" && away == "0") print (sc == "0" ? "off" : "on"); else print "unlocked (showing=" kg " goingAway=" away " screen=" sc ")" }'
 }
+# Is an app open? Its line in the window list is a standard task with an owner (A= or I=); an empty desk is a standard task without
+# one, the launcher a home task. A list without any home task is no answer, and counts as open.
+app_open() {
+  dumpsys activity activities 2>/dev/null | awk '
+    /Task\{[^}]*type=home/ { home = 1 }
+    /Task\{[^}]*type=standard [^}]*[AI]=/ { app = 1 }
+    END { exit !(app || !home) }'
+}
 # 1. The person's user becomes current (it is 0 until the switch at boot).
 i=0; U=$(am get-current-user 2>/dev/null)
 while [ "${U:-0}" = 0 ] && [ "$i" -lt "$LOOPS" ]; do
@@ -48,13 +57,17 @@ say "before: $(logcat -d -s AiAiEcho 2>/dev/null | grep 'UISurface lockscreen wi
 # 3a. Wait for the lock screen (no limit: the weather appears from the first lock on). Read once more right before the
 # restart: an unlock in between wins, and the wait starts over.
 st=$(lock_state); say "lock screen: $st; waiting for a lock before restarting SystemUI"
-on=0
+on=0; told=0
 while :; do
   case "$st" in
     off) ready=1 ;;
     on) on=$((on + LOCK_POLL)); [ "$on" -ge "$LOCKED_WAIT" ] && ready=1 || ready=0 ;;
     *) on=0; ready=0 ;;
   esac
+  if [ "$ready" = 1 ] && app_open; then
+    [ "$told" = 1 ] || say "locked, but an app is open: SystemUI is not restarted, it would close it"
+    told=1; ready=0
+  fi
   if [ "$ready" = 1 ]; then
     st=$(lock_state)
     case "$st" in off|on) break ;; *) say "unlocked just before the restart ($st): waiting again"; on=0 ;; esac

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dessert Cast foreground: a laptop (option 3's shape) with a donut gear on its screen. 108dp adaptive canvas. The whole
+     laptop+gear is scaled up (1.25 about 54,49) to fill the tile, staying inside the 33dp safe zone. Colours:
+     values(-night)/ic_launcher_colors.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="49" android:scaleX="1.25" android:scaleY="1.25">
+        <!-- laptop lid, screen, base -->
+        <path android:fillColor="@color/ic_launcher_body" android:pathData="M37,34 h34 a4,4 0 0 1 4,4 v24 h-42 v-24 a4,4 0 0 1 4,-4 z" />
+        <path android:fillColor="@color/ic_launcher_display" android:pathData="M38,37 h32 a2,2 0 0 1 2,2 v20 h-36 v-20 a2,2 0 0 1 2,-2 z" />
+        <path android:fillColor="@color/ic_launcher_body" android:pathData="M28,63 h52 v2 a4,4 0 0 1 -4,4 h-44 a4,4 0 0 1 -4,-4 z" />
+        <path android:fillColor="@color/ic_launcher_background" android:pathData="M47,63 h14 v1 a1,1 0 0 1 -1,1 h-12 a1,1 0 0 1 -1,-1 z" />
+
+        <!-- donut gear on the screen, centred on (54,47) -->
+        <group android:pivotX="54" android:pivotY="47" android:rotation="0"><path android:fillColor="@color/ic_launcher_dough" android:pathData="M53,39 h2 v4 h-2 z" /></group>
+        <group android:pivotX="54" android:pivotY="47" android:rotation="45"><path android:fillColor="@color/ic_launcher_dough" android:pathData="M53,39 h2 v4 h-2 z" /></group>
+        <group android:pivotX="54" android:pivotY="47" android:rotation="90"><path android:fillColor="@color/ic_launcher_dough" android:pathData="M53,39 h2 v4 h-2 z" /></group>
+        <group android:pivotX="54" android:pivotY="47" android:rotation="135"><path android:fillColor="@color/ic_launcher_dough" android:pathData="M53,39 h2 v4 h-2 z" /></group>
+        <group android:pivotX="54" android:pivotY="47" android:rotation="180"><path android:fillColor="@color/ic_launcher_dough" android:pathData="M53,39 h2 v4 h-2 z" /></group>
+        <group android:pivotX="54" android:pivotY="47" android:rotation="225"><path android:fillColor="@color/ic_launcher_dough" android:pathData="M53,39 h2 v4 h-2 z" /></group>
+        <group android:pivotX="54" android:pivotY="47" android:rotation="270"><path android:fillColor="@color/ic_launcher_dough" android:pathData="M53,39 h2 v4 h-2 z" /></group>
+        <group android:pivotX="54" android:pivotY="47" android:rotation="315"><path android:fillColor="@color/ic_launcher_dough" android:pathData="M53,39 h2 v4 h-2 z" /></group>
+        <path android:fillColor="@color/ic_launcher_dough" android:pathData="M54,47 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+        <path android:fillColor="@color/ic_launcher_frosting" android:pathData="M54,47 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+        <path android:fillColor="@color/ic_launcher_display" android:pathData="M54,47 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    </group>
+</vector>

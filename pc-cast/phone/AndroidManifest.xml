@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dessert Cast (phone side): a standalone, unprivileged sideloaded app. Connects to a PC Cast laptop over the LAN, decodes
+     and shows its screen, and sends taps/swipes back. The only permission is INTERNET; no root, no camera (the connect code is
+     typed in v1; a QR scan is a later addition). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.dessert86.dessertcast">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application
+        android:label="Dessert Cast"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        <activity
+            android:name=".ConnectActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:label="Dessert Cast">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Future: a QR scan opens dessertcast://host:port?c=code -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dessertcast" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

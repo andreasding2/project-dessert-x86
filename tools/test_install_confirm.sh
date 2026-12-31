@@ -9,7 +9,8 @@ FAILS=0; ok() { echo "ok - $1"; }; bad() { echo "FAIL: $1"; sed 's/^/   | /' "$T
 try() { # NAME WANT(go|stop) ASKED MODE LINE...: the typed lines; ASKED = how many questions
   _n=$1 _w=$2 _a=$3 _m=$4; shift 4; for _l in "$@"; do printf '%s\n' "$_l"; done > "$T/keys"
   (
-    SERIAL=S6XSNE0R512345abc; TD=/dev/nvme0n1
+    SERIAL=S6XSNE0R512345abc; TD=/dev/nvme0n1 TARGET_EFI=/dev/nvme0n1p1 free_mb=50000 DISK_LINE="NVMe, 512 GB"
+    ui_q() { :; }; ui_set() { :; }; ui_item() { :; }
     say() { echo "$*"; }; ask() { REPLY=; read -r REPLY; echo "ASK $1"; }; halt_here() { echo "HALT $1"; exit 3; }
     . "$T/fn.sh"; confirm_disk "serial> " $_m < "$T/keys"; echo GO
   ) > "$T/out" 2>&1
@@ -25,7 +26,10 @@ try "many typos never go on" stop 5 '' a b c d ''
 try "an empty line cancels" stop 1 '' ''
 try "no cancels" stop 1 '' no
 try "end of input cancels" stop 1 ''
-try "a full erase does not take yes" stop 2 '' yes ''
+try "a full erase takes the word yes" go 1 '' yes
+try "a full erase takes YES" go 1 '' YES
+try "a full erase does not take y" stop 2 '' y ''
+try "a full erase does not take yes with more" stop 2 '' "yes please" ''
 try "a full erase does not take ERASE" stop 2 '' ERASE ''
 try "dual-boot takes yes" go 1 yes YES
 try "dual-boot asks again after a typo" go 2 yes yess yes

@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher icon colours, dark theme: a dark container with a light laptop, so the icon is not a bright tile on a dark shelf. -->
+<!-- Launcher icon colours, the dark theme: the same colours, deep, with light lines. -->
 <resources>
-    <color name="ic_launcher_background">#0842A0</color> <!-- primary container, tone 30 -->
-    <color name="ic_launcher_body">#E3E3E3</color>
-    <color name="ic_launcher_display">#A8C7FA</color>    <!-- primary, tone 80 -->
-    <color name="ic_launcher_glyph">#062E6F</color>      <!-- on primary, tone 20 -->
+    <color name="ic_launcher_background">#17263A</color>
+    <color name="ic_launcher_frosting">#2F5C94</color>
+    <color name="ic_launcher_frosting_line">#A6C8F5</color>
+    <color name="ic_launcher_box">#6E4C17</color>
+    <color name="ic_launcher_box_line">#F0C98A</color>
+    <color name="ic_launcher_latch">#F3DDA8</color>
+    <color name="ic_launcher_cherry">#E8838A</color>
+    <color name="ic_launcher_cherry_line">#FFC2C4</color>
+    <!-- behind the icon while the app starts: M3Theme.surface -->
+    <color name="start_screen">#0F1514</color>
 </resources>

@@ -14,7 +14,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -25,6 +24,7 @@ import org.dessert86.updater.ui.M3;
 import org.dessert86.updater.ui.M3Theme;
 import org.dessert86.updater.ui.FloatingBar;
 import org.dessert86.updater.ui.Pager;
+import org.dessert86.updater.ui.StartScreen;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -52,8 +52,6 @@ public class MainActivity extends Activity {
     private android.app.AlertDialog reportDialog;   // "Report sent"
     private Button googleCheckButton, googleInstallButton;
     private long finishingSince;
-    /** Whether this screen was drawn with the system colors (M3Theme.systemColors), to redraw it when the setting changes. */
-    private boolean systemColorsShown;
     private int columnsShown;
     private Button checkButton, installButton, stopButton, rebootButton;
     private Button auditButton, deepButton, pickButton, stageFolderButton, cancelButton;
@@ -72,36 +70,30 @@ public class MainActivity extends Activity {
     private boolean visible, resumed;
     private boolean wasRunning;
 
-    // The home's two pages
-    private static final int DASHBOARD = 0, UPDATES = 1;
+    // The home's pages
+    private static final int DASHBOARD = 0, UPDATES = 1, SETTINGS = 2;
     private static final String PAGE = "page";
     private Dashboard dash;
     private Pager pager;
+    private SettingsPage settings;
     private FloatingBar pageBar;
     private long statsAt;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        systemColorsShown = M3Theme.systemColors(this);
         M3Theme.applyWindowTheme(this);
 
-        // Two pages (docs/superpowers/specs/2026-12-30-toolbox-dashboard-design.md): home = the laptop at a glance, root = everything about updates
-        LinearLayout home = page(), root = page();
+        // Three pages (docs/superpowers/specs/2026-12-30-toolbox-dashboard-design.md): home = the laptop at a glance, root = everything about updates,
+        // then the settings
+        LinearLayout home = page(), root = page(), set = page();
         int first = saved != null ? saved.getInt(PAGE, DASHBOARD) : pageFor(getIntent());
 
-        // ---------------------------------------------------------------- Top app bar (fixed, M3.screen), then the banner
-        View appBar = M3.topAppBar(this, "Dessert Toolbox", 0, null, null,
-                M3.iconButton(this, R.drawable.ic_settings, "Settings", v -> startActivity(new Intent(this, SettingsActivity.class))));
+        // ---------------------------------------------------------------- Top app bar (fixed, M3.screen)
+        View appBar = M3.topAppBar(this, "Dessert Toolbox", 0, null, null);
 
         boolean wide = M3.wide(this);
         columnsShown = M3.columns(this);
-        // Pictures by tools/ToolboxBanner.java, never cropped: a strip on a wide window, else dessert_header (16:9). The dark theme has its
-        // own (drawable-night-nodpi). The fill is the pictures' background, for the sides of a column wider than the picture.
-        ImageView banner = M3.bannerWhole(this, wide ? R.drawable.dessert_strip : R.drawable.dessert_header, M3Theme.isDark(this) ? 0xFF141412 : 0xFFFAF9F4, 20, wide ? 140 : 240);
-        LinearLayout.LayoutParams banLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        banLp.bottomMargin = M3.dp(this, 16);
-        home.addView(banner, banLp);
 
         // ---------------------------------------------------------------- Card: may we send error reports? (once, until answered)
         if (Prefs.autoReports(this) == null && !BuildInfo.DEFAULT_REPORT_URL.isEmpty()) {
@@ -423,9 +415,11 @@ public class MainActivity extends Activity {
         }
 
         // Content up to 1440dp wide on a laptop (two columns), 840dp on a medium window
-        pager = new Pager(this, first, p -> pageBar.select(p));
-        pageBar = new FloatingBar(this, pager, new String[] {"Dashboard", "Updates"}, new int[] {R.drawable.ic_dashboard, R.drawable.ic_updates});
-        setContentView(M3.pagedScreen(this, appBar, pageBar, pager, wide ? 1440 : (M3.medium(this) ? 840 : 600), home, root));
+        settings = new SettingsPage(this, set, wide);
+        pager = new Pager(this, first, this::turned);
+        pageBar = new FloatingBar(this, pager, new String[] {"Dashboard", "Updates", "Settings"}, new int[] {R.drawable.ic_dashboard, R.drawable.ic_updates, R.drawable.ic_settings});
+        setContentView(M3.pagedScreen(this, appBar, pageBar, pager, wide ? 1440 : (M3.medium(this) ? 840 : 600), home, root, set));
+        if (saved == null) StartScreen.play(this, pageBar, appBar, first == UPDATES ? root : home);
 
         Notifier.channels(this);
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -434,6 +428,12 @@ public class MainActivity extends Activity {
         Notifier.cancelAvailable(this);
         refresh(false);
         ui.postDelayed(dash::load, 300);
+    }
+
+    private void turned(int page) {
+        pageBar.select(page);
+        if (page == SETTINGS) settings.shown();
+        else if (page == UPDATES) showGoogleWatch();   // the switch may have changed in Settings
     }
 
     private LinearLayout page() {
@@ -482,11 +482,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // "Use the system colors" changed in Settings: draw this screen again in the new colors.
-        if (M3Theme.systemColors(this) != systemColorsShown) { recreate(); return; }
         visible = true;
-        showGoogleWatch();   // the switch may have changed in Settings
-        if (resumed) dash.resume();   // Settings has an icon card too
+        if (resumed) dash.resume();
+        if (pager.page() == SETTINGS) settings.shown();   // (the developer page may have changed the options)
         resumed = true;
         tick();
     }

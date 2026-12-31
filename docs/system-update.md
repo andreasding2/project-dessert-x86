@@ -167,8 +167,9 @@ The app's default update source is this checkout's GitHub `origin` (or `REPO=OWN
   with your changes. When the user goes ahead, the root service writes a line to `dessert/update/history.txt` (and the kernel log) with
   the reasons, e.g. `... after the app warned that this system is modified (norecord,unpublished); the user chose "Install anyway"`.
   The first update from the app installs every file and writes a `system.manifest`, so later checks are exact.
-* **Settings**, on two tabs. **General:** check when the laptop starts (on), check once a day (on), delete old boot logs when DESSERTSYS is
-  short of space (off), the update source. **Experimental features:** "Download new Google builds directly from Google" (off).
+* **Settings**, the third page of the bar: check when the laptop starts (on), check once a day (on), delete old boot logs when DESSERTSYS is
+  short of space (off), download new Google builds from Google, colors, where the app appears, and the laptop's options in dessert.cfg.
+  **Developer settings**, at its end: the update source, and the options for diagnostics, memory, security, system flags and what is unfinished.
 * **Permissions:** internet, network state (the check waits for a network), notifications (granted by the boot service when it first
   installs the app; "Don't allow" is kept), start at boot, and a foreground service for the download.
 
@@ -392,13 +393,13 @@ stage0's variables. Kernels built after 2026-11-20 also have a 4-line fallback i
 
 Any refusal leaves everything as it was and boots the current system.
 
-**What the screen shows.** By default (Toolbox > Settings > Boot options > Display > **Legacy boot screen** on, `LEGACY_BOOT_SCREEN=1`)
-the engine prints its steps as text lines on the console, as it always did. With the switch off (`LEGACY_BOOT_SCREEN=0`), `early_patch.sh`
+**What the screen shows.** With Toolbox > Settings > Display > **Start screen** on Text (`LEGACY_BOOT_SCREEN=1`) the engine prints its
+steps as text lines on the console. By default (since 2026-12-31) it is on Dessert (0; 2 is black), and `early_patch.sh`
 hides the console's cursor and text (it reads the setting from the file: the Toolbox writes it after the line that runs this script), so a
-start is black until Android's boot animation, apart from a small blinking cursor until the file is read, and while the engine installs, undoes or
+start has no text until Android's boot animation (with 0, `dessert-splash start` draws the Dessert start screen until then), apart from a small blinking cursor until the file is read, and while the engine installs, undoes or
 refuses an update it runs `installer/bin/dessert-splash` (source `tools/bootsplash/`, built by `tools/build_splash.sh`): a full-screen
-progress screen on the framebuffer simpledrm gives stage0 (the owner's Gemini design in the Dessert dark palette,
-`docs/bootscreen-preview.html`). The engine writes the step and a percentage to a status file in its temporary folder (checking 0-40 %,
+progress screen on the framebuffer simpledrm gives stage0 (the layout of
+`docs/bootscreen-preview.html` in the colours of the Toolbox's icon, with its desserts behind). The engine writes the step and a percentage to a status file in its temporary folder (checking 0-40 %,
 fit 40-50 %, preparing 50-55 %, one step per journal line 55-95 %, then "Update installed" for 2 s; a refusal shows the reason for 8 s;
 a rollback or an undone switch shows its own steps and result). The splash runs from a copy in RAM, only reads that file, and is stopped
 when the engine exits; if it is missing or fails, the screen stays black and the update runs exactly as before. Its output:

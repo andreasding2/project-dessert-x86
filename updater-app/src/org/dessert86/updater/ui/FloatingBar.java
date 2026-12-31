@@ -33,12 +33,12 @@ public final class FloatingBar extends ViewGroup {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RenderNode glass;
     private final int blur, tint, highlight, rim;
-    private int paper;
+    private View under;
+    private Drawable back;
 
     public FloatingBar(Context c, Pager p, String[] names, int[] icons) {
         super(c);
         pager = p;
-        paper = M3Theme.surface(c);
         boolean dark = M3Theme.isDark(c);
         blur = M3.dp(c, 20);
         tint = M3Theme.surfaceContainerHigh(c) & 0xffffff;
@@ -77,8 +77,11 @@ public final class FloatingBar extends ViewGroup {
     /** A red dot on a page's icon (what: said by TalkBack), or none when what is null. */
     public void dot(int page, String what) { items[page].dot(what); }
 
-    /** The colour of the window behind the pages. */
-    void paper(int col) { paper = col; invalidate(); }
+    /** What is drawn behind the pages, and the view that has it. */
+    void behind(View v, Drawable d) {
+        under = v;
+        back = d;
+    }
 
     @Override
     protected void onMeasure(int w, int h) {
@@ -100,13 +103,20 @@ public final class FloatingBar extends ViewGroup {
     protected void onDraw(Canvas canvas) {
         int w = getWidth(), h = getHeight();
         boolean see = Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated();
-        canvas.drawColor(paper);
         if (see) {
             glass.setPosition(-blur, -blur, w + blur, h + blur);
             RecordingCanvas r = glass.beginRecording();
             try {
-                r.drawColor(paper);
-                r.translate(blur + pager.getLeft() - getLeft() - pager.getScrollX(), blur + pager.getTop() - getTop());
+                r.translate(blur, blur);
+                if (back != null) {
+                    int[] me = new int[2], it = new int[2];
+                    getLocationInWindow(me);
+                    under.getLocationInWindow(it);
+                    r.translate(it[0] - me[0], it[1] - me[1]);
+                    back.draw(r);
+                    r.translate(me[0] - it[0], me[1] - it[1]);
+                }
+                r.translate(pager.getLeft() - getLeft() - pager.getScrollX(), pager.getTop() - getTop());
                 pager.draw(r);
             } finally {
                 glass.endRecording();

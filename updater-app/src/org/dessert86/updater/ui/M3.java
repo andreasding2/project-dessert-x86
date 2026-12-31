@@ -170,8 +170,10 @@ public final class M3 {
         final LinearLayout outer = new LinearLayout(a);
         outer.setOrientation(LinearLayout.VERTICAL);
         final int flat = M3Theme.surface(a), raised = M3Theme.surfaceContainer(a);
-        outer.setBackgroundColor(flat);
-        appBar.setBackgroundColor(flat);
+        final Backdrop back = pager == null ? null : new Backdrop(a, flat);
+        if (back != null) outer.setBackground(back); else outer.setBackgroundColor(flat);
+        appBar.setBackgroundColor(back != null ? flat & 0xffffff : flat);
+        if (bar != null) bar.behind(outer, back);
         outer.addView(appBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final ScrollView[] scrolls = new ScrollView[pages.length];
@@ -182,19 +184,20 @@ public final class M3 {
             if (up == lifted[0]) return;
             lifted[0] = up;
             if (run[0] != null) run[0].cancel();
-            ValueAnimator an = ValueAnimator.ofArgb(up ? flat : raised, up ? raised : flat);
+            ValueAnimator an = ValueAnimator.ofFloat(up ? 0f : 1f, up ? 1f : 0f);
             an.setDuration(300);
             an.setInterpolator(EMPHASIZED);
             an.addUpdateListener(va -> {
-                int col = (int) va.getAnimatedValue();
-                appBar.setBackgroundColor(col);
-                if (bar != null) bar.paper(col);
-                outer.setBackgroundColor(col);
+                float up01 = (float) va.getAnimatedValue();
+                int col = (int) new android.animation.ArgbEvaluator().evaluate(up01, flat, raised);
+                appBar.setBackgroundColor(back != null ? alpha(col, up01) : col);   // solid only when a page is under it
+                if (back != null) back.color(col); else outer.setBackgroundColor(col);
+                if (bar != null) bar.invalidate();
             });
             run[0] = an;
             an.start();
         };
-        final int[] ids = {R.id.screen_scroll, R.id.screen_scroll_2};
+        final int[] ids = {R.id.screen_scroll, R.id.screen_scroll_2, R.id.screen_scroll_3};
         for (int i = 0; i < pages.length; i++) {
             ScrollView scroll = new ScrollView(a) {
                 @Override
@@ -298,14 +301,17 @@ public final class M3 {
         return b;
     }
 
-    // -------------------------------------------------------------------------------- Cards & banner
+    // -------------------------------------------------------------------------------- Cards
+    /** How solid a card is: the desserts behind it show a little, its words stay easy to read. */
+    private static final float CARD = 0.94f;
+
     public static LinearLayout card(Context c, int padDp) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(c, padDp);
         l.setPadding(pad, pad, pad, pad);
         float r = dp(c, 20);
-        int bg = M3Theme.surfaceContainer(c);
+        int bg = alpha(M3Theme.surfaceContainer(c), CARD);
         int border = M3Theme.outlineVariant(c);
         l.setBackground(roundRectBorder(bg, border, dp(c, 1), r));
         animateLayout(l);
@@ -319,7 +325,7 @@ public final class M3 {
     /** A dashboard card in its own colour (M3Theme.BLUE ...): an icon, the title and what it is about. */
     public static LinearLayout card(Context c, int accent, int iconRes, String title, String about) {
         LinearLayout l = card(c, 20);
-        l.setBackground(roundRectBorder(M3Theme.accentCard(c, accent), M3Theme.outlineVariant(c), dp(c, 1), dp(c, 20)));
+        l.setBackground(roundRectBorder(alpha(M3Theme.accentCard(c, accent), CARD), M3Theme.outlineVariant(c), dp(c, 1), dp(c, 20)));
         LinearLayout head = new LinearLayout(c);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(0, 0, 0, dp(c, 16));
@@ -376,79 +382,6 @@ public final class M3 {
         b.setPadding(dp(c, 16), 0, dp(c, 16), 0);   // (a new background brings its own)
     }
 
-    /**
-     * A banner picture with rounded corners, drawn at width / aspect height (capped at maxHeightDp)
-     * and cropped to the middle.
-     */
-    public static ImageView banner(Context c, int drawableRes, float aspect, int radiusDp, int maxHeightDp) {
-        return banner(c, drawableRes, aspect, radiusDp, maxHeightDp, 0.5f);
-    }
-
-    /**
-     * As above, but the crop keeps the picture's row at focusY (0 = top, 1 = bottom) in the middle of the banner when
-     * it can, so text that sits off-centre in the picture is not cut.
-     */
-    public static ImageView banner(Context c, int drawableRes, float aspect, int radiusDp, int maxHeightDp, float focusY) {
-        ImageView v = new ImageView(c) {
-            @Override
-            protected void onMeasure(int w, int h) {
-                int width = View.MeasureSpec.getSize(w);
-                int desiredH = Math.round(width / aspect);
-                if (maxHeightDp > 0) desiredH = Math.min(desiredH, dp(c, maxHeightDp));
-                setMeasuredDimension(width, desiredH);
-            }
-
-            @Override
-            protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-                super.onSizeChanged(w, h, oldw, oldh);
-                android.graphics.drawable.Drawable d = getDrawable();
-                if (d == null || w == 0 || h == 0) return;
-                int dw = d.getIntrinsicWidth(), dh = d.getIntrinsicHeight();
-                if (dw <= 0 || dh <= 0) return;
-                float scale = Math.max((float) w / dw, (float) h / dh);
-                float dx = (w - dw * scale) / 2f;
-                float dy = h / 2f - focusY * dh * scale;
-                dy = Math.max(h - dh * scale, Math.min(0f, dy));
-                android.graphics.Matrix m = new android.graphics.Matrix();
-                m.setScale(scale, scale);
-                m.postTranslate(Math.round(dx), Math.round(dy));
-                setImageMatrix(m);
-            }
-        };
-        v.setImageResource(drawableRes);
-        v.setScaleType(ImageView.ScaleType.MATRIX);
-        v.setBackground(roundRectBorder(M3Theme.surfaceContainerLow(c), M3Theme.outlineVariant(c), dp(c, 1), dp(c, radiusDp)));
-        v.setClipToOutline(true);
-        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return v;
-    }
-
-    /**
-     * The whole banner picture, never cropped, across the full width of the column: its height follows the picture's aspect
-     * ratio up to maxHeightDp; past that the picture is centred and the sides are filled with fill, the picture's own
-     * background colour, so the banner keeps the cards' width without cutting anything off.
-     */
-    public static ImageView bannerWhole(Context c, int drawableRes, int fill, int radiusDp, int maxHeightDp) {
-        ImageView v = new ImageView(c) {
-            @Override
-            protected void onMeasure(int w, int h) {
-                int width = View.MeasureSpec.getSize(w);
-                android.graphics.drawable.Drawable d = getDrawable();
-                int dw = d == null ? 0 : d.getIntrinsicWidth(), dh = d == null ? 0 : d.getIntrinsicHeight();
-                int height = dw > 0 && dh > 0 ? Math.round((float) width * dh / dw) : 0;
-                if (maxHeightDp > 0) height = Math.min(height, dp(c, maxHeightDp));
-                setMeasuredDimension(width, height);
-            }
-        };
-        v.setImageResource(drawableRes);
-        v.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        v.setBackground(roundRectBorder(fill, M3Theme.outlineVariant(c), dp(c, 1), dp(c, radiusDp)));
-        v.setForeground(roundRectBorder(Color.TRANSPARENT, M3Theme.outlineVariant(c), dp(c, 1), dp(c, radiusDp)));   // over the picture's edge
-        v.setClipToOutline(true);
-        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return v;
-    }
-
     // -------------------------------------------------------------------------------- Motion
     /**
      * MD3 motion for views that appear, disappear or change size inside group: enter with emphasized-decelerate (400ms), exit with
@@ -486,6 +419,10 @@ public final class M3 {
      * layer in the label's color, a focus ring and disabled colors.
      */
     private static Button button(Context c, String label, View.OnClickListener l, Kind k) {
+        return button(c, label, l, k, -1);
+    }
+
+    private static Button button(Context c, String label, View.OnClickListener l, Kind k, int accent) {
         int on = M3Theme.onSurface(c), bg, fg, border = 0;
         switch (k) {
             case FILLED: bg = M3Theme.primary(c); fg = M3Theme.onPrimary(c); break;
@@ -494,12 +431,16 @@ public final class M3 {
             case OUTLINED: bg = Color.TRANSPARENT; fg = M3Theme.primary(c); border = M3Theme.outline(c); break;
             default: bg = Color.TRANSPARENT; fg = M3Theme.primary(c); break;
         }
+        if (accent >= 0) {
+            bg = k == Kind.FILLED ? M3Theme.accentContainer(c, accent) : Color.TRANSPARENT;
+            fg = border = M3Theme.accent(c, accent);
+        }
         boolean hasFill = bg != Color.TRANSPARENT;
         StateListDrawable container = new StateListDrawable();
         container.addState(new int[] {-android.R.attr.state_enabled}, border != 0
                 ? roundRectBorder(Color.TRANSPARENT, alpha(on, 0.12f), dp(c, 1), FULL)
                 : roundRect(hasFill ? alpha(on, 0.12f) : Color.TRANSPARENT, FULL));
-        container.addState(new int[] {}, border != 0 ? roundRectBorder(Color.TRANSPARENT, border, dp(c, 1), FULL) : roundRect(bg, FULL));
+        container.addState(new int[] {}, border != 0 ? roundRectBorder(bg, border, dp(c, 1), FULL) : roundRect(bg, FULL));
         int v = dp(c, 4);
         Drawable visible = new InsetDrawable(ripple(container, alpha(fg, 0.12f), FULL), 0, v, 0, v);
         Button b = new Button(c);
@@ -532,6 +473,11 @@ public final class M3 {
 
     public static Button outlinedButton(Context c, String label, View.OnClickListener l) {
         return button(c, label, l, Kind.OUTLINED);
+    }
+
+    /** A button of a dashboard card, in the colours of the card's icon; main: filled like the icon, else only its edge. */
+    public static Button cardButton(Context c, int accent, String label, boolean main, View.OnClickListener l) {
+        return button(c, label, l, main ? Kind.FILLED : Kind.OUTLINED, accent);
     }
 
     public static Button textButton(Context c, String label, View.OnClickListener l) {
@@ -635,9 +581,9 @@ public final class M3 {
         return l;
     }
 
-    public static void styleSpinner(Context c, Spinner sp) {
+    public static void styleSpinner(Context c, Spinner sp, int accent) {
         float r = dp(c, 4);
-        sp.setBackground(roundRectBorder(Color.TRANSPARENT, M3Theme.outline(c), dp(c, 1), r));
+        sp.setBackground(roundRectBorder(Color.TRANSPARENT, M3Theme.accent(c, accent), dp(c, 1), r));
         sp.setPadding(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
     }
 

@@ -70,6 +70,10 @@ PATCHES = [
     ('vold-ntfs-ro.patch', '/system/bin/vold', 'NTFS_DRIVES does nothing until tools/patch_vold_ntfs.py knows the new addresses'),
     ('sysui-login.patch', '/system_ext/priv-app/SystemUITitan/SystemUITitan.apk',
      'the PIN page stays black on monitors without copy protection until tools/patch_sysui_login.py has run'),
+    ('sysui-corners.patch', '/system_ext/priv-app/SystemUITitan/SystemUITitan.apk',
+     'ROUND_MAXIMIZED does nothing until tools/patch_sysui_login.py has run'),
+    ('sysui-login-corners.patch', '/system_ext/priv-app/SystemUITitan/SystemUITitan.apk',
+     'ROUND_MAXIMIZED and the PIN page on every monitor do nothing together until tools/patch_sysui_login.py has run'),
 ]
 
 EMULATED = {'GFNI', 'SHA-NI', 'AVX-VNNI', 'AVX-VNNI-INT8/16', 'AVX-IFMA', 'VAES (256/512-bit)', 'VPCLMULQDQ (256/512-bit)'}
