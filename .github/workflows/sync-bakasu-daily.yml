@@ -1,0 +1,208 @@
+name: Build & Publish BakaSU OTA
+
+on:
+  push:
+    branches: [use-bakasu]
+    paths:
+      - 'kernel/**'
+      - 'build.sh'
+      - 'tools/build_windows.py'
+      - 'usb/**'
+      - '.github/workflows/sync-bakasu-daily.yml'
+  schedule:
+    - cron: '0 4 * * *'   # Checks Stark869/project-dessert-x86 daily at 04:00 UTC
+  workflow_dispatch:      # Also lets you click "Run workflow" anytime
+
+concurrency:
+  group: bakasu-ota-build
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout your use-bakasu branch
+        uses: actions/checkout@v4
+        with:
+          ref: use-bakasu
+          fetch-depth: 0
+
+      - name: Check if build is needed
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Stark869/project-dessert-x86.git || true
+          git fetch upstream main
+          UP_SHA=$(git rev-parse upstream/main)
+          echo "up_sha=$UP_SHA" >> "$GITHUB_OUTPUT"
+          LAST_SHA=$(gh release view bakasu-latest --repo "$GITHUB_REPOSITORY" --json body -q '.body' 2>/dev/null | sed -n 's/^upstream_sha=//p' | head -n 1 || true)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$UP_SHA" = "$LAST_SHA" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Already built for upstream commit $UP_SHA — skipping."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge upstream main into use-bakasu (schedule / manual)
+        if: steps.check.outputs.skip == 'false' && github.event_name != 'push'
+        run: |
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "use-bakasu already contains upstream/main."
+          else
+            git merge --no-edit upstream/main || {
+              echo "::error::Merge conflict with upstream main. Resolve conflict locally on use-bakasu and push."
+              exit 1
+            }
+            git push origin HEAD:use-bakasu
+          fi
+
+      - name: Check if OTA_PRIVATE_KEY secret is configured
+        id: ota_check
+        if: steps.check.outputs.skip == 'false'
+        env:
+          OTA_PRIVATE_KEY: ${{ secrets.OTA_PRIVATE_KEY }}
+        run: |
+          if [ -n "$OTA_PRIVATE_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "OTA_PRIVATE_KEY secret not set — will publish bakasu-latest kernel release only."
+          fi
+
+      - name: Free runner disk space
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af || true
+
+      - name: Install required host tools
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends kmod python3 curl xz-utils openssl unzip
+
+      - name: Verify BakaSU patch and Kconfig options
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          bash tools/test_kernel_options.sh
+          sh tools/test_ksu.sh
+
+      - name: Fetch sources, busybox, and rebuild kernel
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          chmod +x kernel/fetch_kernel_sources.sh kernel/build_kernel.sh kernel/build_in_container.sh kernel/patch_tree.sh
+          ./kernel/fetch_kernel_sources.sh
+          rm -rf build/dl
+          sh tools/fetch_busybox.sh
+          ./kernel/build_kernel.sh
+
+      - name: Publish permanent bakasu-latest kernel release
+        if: steps.check.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UP_SHA: ${{ steps.check.outputs.up_sha }}
+        run: |
+          mkdir -p artifacts
+          HEAD_SHA=$(git rev-parse HEAD)
+          cp usb/out/BOOTX64.EFI artifacts/BOOTX64.EFI
+          tar -cJf artifacts/usb-modules.tar.xz -C usb modules
+          tar -cJf artifacts/usb-kmod.tar.xz -C usb kmod
+          printf 'upstream_sha=%s\nfork_sha=%s\nbuilt_at=%s\n' "$UP_SHA" "$HEAD_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > artifacts/BUILD_INFO.txt
+          if gh release view bakasu-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload bakasu-latest --repo "$GITHUB_REPOSITORY" artifacts/* --clobber
+            gh release edit bakasu-latest --repo "$GITHUB_REPOSITORY" --notes-file artifacts/BUILD_INFO.txt
+          else
+            gh release create bakasu-latest --repo "$GITHUB_REPOSITORY" --target "$HEAD_SHA" artifacts/* --title "Latest BakaSU Build" --notes-file artifacts/BUILD_INFO.txt
+          fi
+
+      - name: Prepare Dessert Toolbox OTA assets & Google super.img
+        if: steps.check.outputs.skip == 'false' && steps.ota_check.outputs.enabled == 'true'
+        run: |
+          # Reclaim Docker kernel cache before downloading Google's recovery.zip
+          docker system prune -af --volumes || true
+          mkdir -p build/dl
+
+          get_pin() { grep -oE "(^|[;[:space:]])$1=[^;[:space:]]+" build.sh | head -n 1 | cut -d= -f2-; }
+          fetch_check() {
+            curl -fSL --retry 3 -o "$2" "$1"
+            echo "$3  $2" | sha256sum -c -
+          }
+
+          # Firmware, Intel IPU6 camera fw, graphics drivers, Toolbox APK, and camera pack (pinned in build.sh)
+          FW_URL="$(get_pin REL_FW)/$(get_pin FW)"
+          fetch_check "$FW_URL" "build/dl/fw.tar.xz" "$(get_pin FW_SHA)"
+          tar -xJf build/dl/fw.tar.xz -C usb && rm -f build/dl/fw.tar.xz
+
+          mkdir -p usb/firmware/intel/ipu
+          fetch_check "$(get_pin CAM_FW_URL)" "usb/firmware/intel/ipu/ipu6_fw.bin" "$(get_pin CAM_FW_SHA)"
+
+          for pair in "REL_SWR SWR SWR_SHA" "REL_RADV RADV RADV_SHA" "REL_HASVK HASVK HASVK_SHA"; do
+            set -- $pair
+            u="$(get_pin $1)/$(get_pin $2)"
+            fetch_check "$u" "build/dl/$2" "$(get_pin $3)"
+            tar -xJf "build/dl/$2" -C usb && rm -f "build/dl/$2"
+          done
+
+          TB_URL="$(get_pin REL_TOOLBOX)/$(get_pin TOOLBOX_APK)"
+          fetch_check "$TB_URL" "usb/dessert86-updater.apk" "$(get_pin TOOLBOX_SHA)"
+
+          CP_URL="$(get_pin REL_CAMPACK)/$(get_pin CAMPACK)"
+          fetch_check "$CP_URL" "build/dl/campack.tar" "$(get_pin CAMPACK_SHA)"
+          mkdir -p usb/ipu6pub
+          tar -xf build/dl/campack.tar -C usb/ipu6pub root.tgz README.txt LICENSE.ipu6-camera-bins LICENSE.ipu6-camera-hal
+          rm -f build/dl/campack.tar
+
+          # BakaSU manager APK + extracted lib/x86_64/libksud.so (pinned in build.sh)
+          KSU_URL="$(get_pin REL_KSU)/$(get_pin KSU_APK)"
+          mkdir -p usb/ksu
+          fetch_check "$KSU_URL" "usb/ksu/manager.apk" "$(get_pin KSU_APK_SHA)"
+          unzip -p usb/ksu/manager.apk lib/x86_64/libksud.so > usb/ksu/ksud
+          echo "$(get_pin KSUD_SHA)  usb/ksu/ksud" | sha256sum -c -
+          chmod 755 usb/ksu/ksud
+
+          # Google partitions + super.img (required by publish_system_update.sh manifest)
+          GURL=$(sed -n 's/^URL=//p' lapis/BUILD | head -n 1)
+          curl -fSL --retry 3 -o lapis/recovery.zip "$GURL"
+          rm -rf lapis/parts
+          python3 tools/fetch_google_parts.py lapis/recovery.zip lapis/parts
+          rm -f lapis/recovery.zip
+          sh tools/pin_parts.sh lapis/parts --check
+          python3 -I usb/make_super.py usb/super.img usb/super.layout \
+            system_a=lapis/parts/system_a.img \
+            vendor_a=lapis/parts/vendor_a.img \
+            product_a=lapis/parts/product_a.img \
+            system_ext_a=lapis/parts/system_ext_a.img \
+            system_dlkm_a=lapis/parts/system_dlkm_a.img \
+            vendor_dlkm_a=lapis/parts/vendor_dlkm_a.img
+
+      - name: Sign and publish Toolbox OTA release (sysupdate-feed)
+        if: steps.check.outputs.skip == 'false' && steps.ota_check.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OTA_PRIVATE_KEY: ${{ secrets.OTA_PRIVATE_KEY }}
+        run: |
+          printf '%s\n' "$OTA_PRIVATE_KEY" > /tmp/sysupdate-private.pem
+          chmod 600 /tmp/sysupdate-private.pem
+          sh tools/make_system_update.sh pubkey /tmp/sysupdate-private.pem > /tmp/key.pub
+          diff -u usb/sysupdate.pub /tmp/key.pub || {
+            echo "::error::usb/sysupdate.pub does not match OTA_PRIVATE_KEY secret! Commit your matching sysupdate.pub first."
+            exit 1
+          }
+          sh tools/publish_system_update.sh \
+            --key /tmp/sysupdate-private.pem \
+            --tree usb \
+            --repo "$GITHUB_REPOSITORY" \
+            --commit HEAD \
+            --no-super-check \
+            --yes
+
+      - name: Wipe temporary signing key
+        if: always()
+        run: rm -f /tmp/sysupdate-private.pem /tmp/key.pub
