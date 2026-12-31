@@ -42,7 +42,7 @@ jobs:
           git fetch upstream main
           UP_SHA=$(git rev-parse upstream/main)
           echo "up_sha=$UP_SHA" >> "$GITHUB_OUTPUT"
-          LAST_SHA=$(gh release view bakasu-latest --json body -q '.body' 2>/dev/null | sed -n 's/^upstream_sha=//p' | head -n 1 || true)
+          LAST_SHA=$(gh release view bakasu-latest --repo "$GITHUB_REPOSITORY" --json body -q '.body' 2>/dev/null | sed -n 's/^upstream_sha=//p' | head -n 1 || true)
           if [ "${{ github.event_name }}" = "schedule" ] && [ "$UP_SHA" = "$LAST_SHA" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "Already built for upstream commit $UP_SHA — skipping."
@@ -115,11 +115,11 @@ jobs:
           tar -cJf artifacts/usb-modules.tar.xz -C usb modules
           tar -cJf artifacts/usb-kmod.tar.xz -C usb kmod
           printf 'upstream_sha=%s\nfork_sha=%s\nbuilt_at=%s\n' "$UP_SHA" "$HEAD_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > artifacts/BUILD_INFO.txt
-          if gh release view bakasu-latest >/dev/null 2>&1; then
-            gh release upload bakasu-latest artifacts/* --clobber
-            gh release edit bakasu-latest --notes-file artifacts/BUILD_INFO.txt
+          if gh release view bakasu-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload bakasu-latest --repo "$GITHUB_REPOSITORY" artifacts/* --clobber
+            gh release edit bakasu-latest --repo "$GITHUB_REPOSITORY" --notes-file artifacts/BUILD_INFO.txt
           else
-            gh release create bakasu-latest artifacts/* --title "Latest BakaSU Build" --notes-file artifacts/BUILD_INFO.txt
+            gh release create bakasu-latest --repo "$GITHUB_REPOSITORY" --target "$HEAD_SHA" artifacts/* --title "Latest BakaSU Build" --notes-file artifacts/BUILD_INFO.txt
           fi
 
       - name: Prepare Dessert Toolbox OTA assets & Google super.img
