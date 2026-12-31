@@ -3,7 +3,8 @@
 # here with small stand-ins for the kernel's types, clears only the LE Read Buffer Size v2 bit and only without ISO;
 # the one for CSR clones clears exactly the five commands they never answer, and only for a controller btusb marked as such a clone;
 # the one for the Intel 9560 clears exactly the LL Privacy feature bit, and only for a controller btusb marked (8087:0aaa).
-# a reset from user space waits for the first setup and is dropped when that worked.
+# a reset from user space during the first setup is noted, the controller announced at once, and done only when that setup fails;
+# a controller's number is given back when it is removed, once.
 # an answer to a command nobody waits for (QCA6174 answers twice) becomes an empty one; every other answer stays as it is.
 # Needs the dessert-kbuild image and a kernel source volume (DESSERT_KERNEL_VOLUME). Prints BT_FIXES_TEST_PASS.
 set -eu
@@ -12,17 +13,23 @@ VOL=${DESSERT_KERNEL_VOLUME:-dessert-ksrc}
 docker run --rm -i -v "$VOL":/build:ro -v "$ROOT":/host:ro dessert-kbuild bash -s <<'EOF'
 set -e
 W=/tmp/k; mkdir -p $W/net/bluetooth $W/drivers/bluetooth $W/include/net/bluetooth; cd $W
-cp /build/src/net/bluetooth/hci_core.c /build/src/net/bluetooth/hci_sysfs.c net/bluetooth/; cp /build/src/drivers/bluetooth/btusb.c drivers/bluetooth/
+cp /build/src/net/bluetooth/hci_core.c /build/src/net/bluetooth/hci_sysfs.c /build/src/net/bluetooth/hci_sock.c net/bluetooth/; cp /build/src/drivers/bluetooth/btusb.c drivers/bluetooth/
 cp /build/src/include/net/bluetooth/hci.h /build/src/include/net/bluetooth/hci_core.h include/net/bluetooth/
 python3 /host/kernel/isa_emu_patch/bt_fixes.py $W
-sha256sum net/bluetooth/hci_core.c net/bluetooth/hci_sysfs.c drivers/bluetooth/btusb.c include/net/bluetooth/hci.h include/net/bluetooth/hci_core.h > 1; python3 /host/kernel/isa_emu_patch/bt_fixes.py $W | grep -c 'already applied' | grep -qx 10; sha256sum -c --quiet 1
+sha256sum net/bluetooth/hci_core.c net/bluetooth/hci_sysfs.c net/bluetooth/hci_sock.c drivers/bluetooth/btusb.c include/net/bluetooth/hci.h include/net/bluetooth/hci_core.h > 1; python3 /host/kernel/isa_emu_patch/bt_fixes.py $W | grep -c 'already applied' | grep -qx 17; sha256sum -c --quiet 1
 [ "$(grep -c 'hci_user_channel_no_iso' net/bluetooth/hci_core.c)" = 2 ]
 grep -q 'idVendor) != 0x33fa' drivers/bluetooth/btusb.c
 [ "$(grep -c 'hci_user_channel_csr_clone' net/bluetooth/hci_core.c)" = 2 ]
 grep -A3 'dessert: AX201 without USB persist' drivers/bluetooth/btusb.c | tr -d '\n' | grep -q '0x8087 &&.*0x0026)[[:space:]]*data->udev->persist_enabled = 0;'
 [ "$(grep -c 'hci_user_channel_ll_privacy' net/bluetooth/hci_core.c)" = 2 ]
 [ "$(grep -c 'hci_user_channel_sent(\|hci_user_channel_unasked(' net/bluetooth/hci_core.c)" = 5 ]	# two functions, two calls, one comment
-[ "$(grep -c 'hci_reset_not_needed(' net/bluetooth/hci_sysfs.c)" = 2 ]
+[ "$(grep -c 'hci_reset_put_off(' net/bluetooth/hci_sysfs.c)" = 2 ]; ! grep -q 'hci_reset_not_needed\|msleep' net/bluetooth/hci_sysfs.c
+grep -B1 'hdev->reset(hdev)' net/bluetooth/hci_sysfs.c | grep -q 'atomic_set(&hci_missed_index, hdev->id)'
+[ "$(sed -n '/^int hci_register_dev/,/^}/p' net/bluetooth/hci_core.c | grep -A1 'atomic_cmpxchg(&hci_missed_index, hdev->id, -1) == hdev->id' | grep -c hci_announce_soon)" = 1 ]
+sed -n '/^void hci_unregister_dev/,/^}/p' net/bluetooth/hci_core.c > un.c; grep -q 'disable_delayed_work_sync(&hdev->announce)' un.c; grep -A1 HCI_USER_CHANNEL un.c | grep -q 'atomic_set(&hci_missed_index, hdev->id)'
+[ "$(grep -c 'hci_sock_wait_setup(' net/bluetooth/hci_sock.c)" = 2 ]; sed -n '/^static int hci_sock_wait_setup/,/^}/p' net/bluetooth/hci_sock.c > wait.c
+sed -n '/^void hci_unregister_dev/,/^}/p' net/bluetooth/hci_core.c | grep -c 'ida_free(&hci_index_ida' | grep -qx 1
+! sed -n '/^void hci_release_dev/,/^}/p' net/bluetooth/hci_core.c | grep -q 'ida_free(&hci_index_ida' 
 [ "$(grep -c '^	HCI_QUIRK_BROKEN_LL_PRIVACY,' include/net/bluetooth/hci.h)" = 1 ]
 grep -A3 'dessert: Intel 9560 without LL Privacy' drivers/bluetooth/btusb.c | tr -d '\n' | grep -q '0x8087 &&.*0x0aaa)[[:space:]]*hci_set_quirk(hdev, HCI_QUIRK_BROKEN_LL_PRIVACY);'
 { cat <<'C'
@@ -68,21 +75,41 @@ awk '/^#define HCI_OP_HOST_NUM_COMP_PKTS/{on=1} on; on&&/^}/{exit}' net/bluetoot
 awk '/^static void hci_user_channel_unasked/{on=1} on; on&&/^}/{exit}' net/bluetooth/hci_core.c
 cat <<'C'
 static int fails;
-/* the first setup and a reset from user space (hci_sysfs.c). ends: polls until the setup ends; ok: it worked; gone: the device is removed */
-struct sdev { int setup, busy, ends, ok, gone, power_on; };
+/* the first setup and a reset from user space (hci_sysfs.c): setup and wanted are flags, busy: power_on runs or waits; ends: the setup ends while we look */
+static int hci_missed_index;
+#define atomic_set(p, v) (*(p) = (v))
+struct sdev { int id, gone, sleeps, signal, setup, wanted, busy, ends, announced, reset_done, power_on; void (*reset)(struct sdev *); };
 #define HCI_SETUP 0
-#define HCI_UNREGISTER 1
-#define hci_dev_test_flag(d, f) ((f) == HCI_SETUP ? (d)->setup : (d)->gone)
+#define HCI_RESET_WANTED 1
+#define HCI_UNREGISTER 2
+#define hci_dev_test_flag(d, f) ((f) == HCI_SETUP ? (d)->setup : (f) == HCI_UNREGISTER ? (d)->gone : (d)->wanted)
+#define hci_dev_set_flag(d, f) ((d)->wanted = 1)
+#define hci_dev_clear_flag(d, f) ((d)->wanted = 0)
+static int test_and_clear(struct sdev *d) { int w = d->wanted; d->wanted = 0; return w; }
+#define hci_dev_test_and_clear_flag(d, f) test_and_clear(d)
 static struct sdev *cur;
-static int work_busy(int *w) { (void)w; return cur->busy; }
-static int msleep_interruptible(int ms) { (void)ms; if (cur->ends && !--cur->ends) { cur->busy = 0; if (cur->ok) cur->setup = 0; } return 0; }
+static int work_busy(int *w) { (void)w; if (cur->ends) { cur->busy = 0; cur->setup = 0; } return cur->busy; }
+static void mgmt_index_removed(struct sdev *d) { if (!d->announced) d->announced = 1; }
+static void hci_announce_soon(struct sdev *d) { if (d->announced == 1) d->announced = 2; }	/* 2: gone, then back */
 #define hci_dev sdev
 #define bool int
 #define true 1
 #define false 0
 #include "reset.c"
+#define ENODEV 19
+#define ERESTARTSYS 512
+/* the setup ends after d->sleeps naps; d->signal: something interrupts the nap; gone 2: the controller goes meanwhile */
+static int msleep_interruptible(int ms) { if (cur->signal) return ms; if (cur->gone == 2) cur->gone = 1; if (!--cur->sleeps) cur->busy = cur->setup = 0; return 0; }
+#include "wait.c"
+static int waits(int setup, int busy, int sleeps, int sig, int gone) { struct sdev d = { .setup = setup, .busy = busy, .sleeps = sleeps, .signal = sig, .gone = gone }; cur = &d; int r = hci_sock_wait_setup(&d); return r ? r : d.setup; }
+static void failed(struct hci_dev *hdev) {
+#include "failed.c"
+}
 #undef hci_dev
-static int rst(int setup, int busy, int ends, int ok, int gone) { struct sdev d = { setup, busy, ends, ok, gone, 0 }; cur = &d; return hci_reset_not_needed(&d); }
+static void did(struct sdev *d) { d->reset_done++; }
+/* put off, announced, noted as three digits */
+static int rst(int setup, int busy, int ends) { struct sdev d = { .setup = setup, .busy = busy, .ends = ends }; cur = &d; int r = hci_reset_put_off(&d); return r * 100 + d.announced * 10 + d.wanted; }
+static int fail(int setup, int wanted, int has) { struct sdev d = { .setup = setup, .wanted = wanted, .reset = has ? did : 0 }; failed(&d); return d.reset_done * 10 + d.wanted; }
 /* returns how the reply changed: 0 = not at all, 1 = only the v2 bit was cleared, -1 = anything else */
 static int run(int iso, int type, u8 ev, unsigned op, unsigned len)
 {
@@ -171,12 +198,20 @@ int main(void)
 	t("LL Privacy filter, ACL data: untouched", priv(1, 2, 0x0e, 0x2003, 0, 0xff, 14), 0);
 	t("LL Privacy filter, shortest reply that has the byte", priv(1, 4, 0x0e, 0x2003, 0, 0xff, 7), 1);
 	t("LL Privacy filter, one byte too short: untouched", priv(1, 4, 0x0e, 0x2003, 0, 0xff, 6), 0);
-	t("reset: a controller in use is reset", rst(0, 0, 0, 0, 0), 0);
-	t("reset: dropped after a setup that worked", rst(1, 1, 70, 1, 0), 1);
-	t("reset: done after a setup that failed", rst(1, 1, 70, 0, 0), 0);
-	t("reset: done when an earlier setup had failed", rst(1, 0, 0, 0, 0), 0);
-	t("reset: done when the setup never ends", rst(1, 1, 0, 0, 0), 0);
-	t("reset: dropped when the device is being removed", rst(1, 1, 0, 0, 1), 1);
+	t("reset: a controller in use is reset", rst(0, 0, 0), 0);
+	t("reset during the first setup: put off, announced, noted", rst(1, 1, 0), 121);
+	t("reset: done when an earlier setup had failed", rst(1, 0, 0), 0);
+	t("reset: the setup ends well just then: put off and announced", rst(1, 1, 1), 121);
+	t("the setup fails: the noted reset is done, once", fail(1, 1, 1), 10);
+	t("the setup fails, nobody asked for a reset", fail(1, 0, 1), 0);
+	t("a later start fails: an old note does nothing", fail(0, 1, 1), 1);
+	t("the setup fails, a controller without a reset", fail(1, 1, 0), 0);
+	t("open: a controller that is ready", waits(0, 0, 0, 0, 0), 0);
+	t("open during the first setup: waits for its end", waits(1, 1, 70, 0, 0), 0);
+	t("open: the setup has failed: no wait, busy", waits(1, 0, 0, 0, 0), 1);
+	t("open: a setup that never ends: busy after 10 s", waits(1, 1, 100000, 0, 0), 1);
+	t("open: deep sleep in between: starts anew", waits(1, 1, 70, 1, 0), -512);
+	t("open: the controller goes meanwhile", waits(1, 1, 70, 0, 2) == -19 || 0, 1);
 	sent(0x0c03); t("answers: the one waited for stays", answ(4, 0x0e, 0x0c03, 0), 0);
 	sent(0x2005); t("answers: LE Set Random Address, the first", answ(4, 0x0e, 0x2005, 0), 0);
 	sent(0x0c52); t("answers: the second becomes empty, another command is on its way", answ(4, 0x0e, 0x2005, 0), 1);
@@ -201,7 +236,8 @@ int main(void)
 }
 C
 } > t.c
-awk '/^static bool hci_reset_not_needed/{on=1} on; on&&/^}/{exit}' net/bluetooth/hci_sysfs.c > reset.c
+awk '/^static bool hci_reset_put_off/{on=1} on; on&&/^}/{exit}' net/bluetooth/hci_sysfs.c > reset.c
+grep -A5 "dessert: the setup failed, now the reset" net/bluetooth/hci_core.c | sed 1d | sed '/^\t\t}/q' > failed.c; [ -s failed.c ]
 CC=$(command -v gcc || command -v cc || ls /build/inputs/clang-*/bin/clang | head -1)
 $CC -Wall -o t t.c && ./t
 EOF

@@ -21,6 +21,7 @@ n=\$(cat "$T/poll"); echo \$((n + 1)) > "$T/poll"
 EOF
 cat > "$T/bin/dumpsys" <<EOF
 #!/bin/sh
+[ "\${1:-}" = -t ] && shift 2
 svc=\${1:-}
 n=\$(cat "$T/poll")
 set -- \$(sed -n "\$((n + 1))p" "$T/timeline")
@@ -44,6 +45,14 @@ case "\$svc" in
     echo "  Active jobs:"
     echo "    Slot #0(ID=1): JobStatus{fbe3c3b #u0a73/117 DownloadManager:com.android.providers.downloads}"
     echo "      Running for: +1m0s" ;;
+  alarm)
+    echo "Current Alarm Manager state:"
+    echo "  Top Alarms:"
+    echo "    +5s100ms running, 310 wakeups, 311 alarms: 10231:com.example.mail"
+    echo "      *walarm*:com.example.mail/.CHECK"
+    echo ""
+    echo "  Alarm Stats:"
+    echo "  1000:android +1s running, 4 wakeups:" ;;
   suspend_control_internal)
     echo "  Wakelock: PowerManagerService.WakeLocks ACTIVE"
     echo "  Wakelock: radio-interface INACTIVE" ;;
@@ -125,6 +134,19 @@ PATH="$T/bin:$PATH" DESSERT_SYSFS_ROOT="$T/sys" DESSERT_DEBUGFS="$T/dbg" DESSERT
   DESSERT_SLEEP_LOOPS=3 sh "$ROOT/usb/sleepdiag.sh" "$T/out"
 grep -q "S0ix meanwhile: LPIT system residency +0 ms, pmc_core SLP_S0 n/a" "$T/out" || fail "n/a counter"
 grep -q "PMC0:SPI" "$T/out" || fail "substate requirements not recorded"
+
+# woken again and again: which app's alarms (Android counts them since the start); not after one or two suspends (the case above)
+! grep -q "Top Alarms" "$T/out" || fail "alarms listed after 2 suspends"
+cat > "$T/timeline" <<'EOF2'
+Awake 90 0 500
+Dozing 100 0 500
+Awake 900 9 800
+EOF2
+echo 0 > "$T/poll"; : > "$T/out"; echo 0 > "$T/sys/power/suspend_stats/success"
+PATH="$T/bin:$PATH" DESSERT_SYSFS_ROOT="$T/sys" DESSERT_DEBUGFS="$T/dbg" DESSERT_SLEEP_NO_MOUNT=1 DESSERT_PROC_UPTIME="$T/uptime" DESSERT_SLEEP_TMP="$T/tmp" \
+  DESSERT_SLEEP_LOOPS=3 sh "$ROOT/usb/sleepdiag.sh" "$T/out"
+grep -q "310 wakeups, 311 alarms: 10231:com.example.mail" "$T/out" || fail "alarms not listed after 9 suspends"
+! grep -q "Alarm Stats" "$T/out" || fail "more than the top alarms listed"
 
 # 3) wiring
 grep -q 'service dessert_sleepdiag /system/bin/sh /postinstall/dessert/sleepdiag.sh /postinstall/dessert/logs/boot-$N/sleep.txt' "$ROOT/usb/hook.sh" || fail "hook service"

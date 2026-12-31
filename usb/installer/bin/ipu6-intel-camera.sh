@@ -2,7 +2,7 @@
 # MIPI cameras on Intel IPU6 laptops other than the Latitude 7320 Detachable (its own bridge: ipu6-camera-bridge.sh), through
 # Intel's public camera pack: Intel's HAL in a chroot (installer/ipu6hal/ipu6hal-camera.sh, ipu6hal_feeder) on the frame channel,
 # and our libcamera plugin (dessert_ipu6.so) in Google's libcamera camera service. First laptop: Galaxy Book4 Pro 960XGK
-# (Meteor Lake, OV02C10 front on CSI port 4), 2026-12-21.
+# (Meteor Lake, OV02C10 front on CSI port 4), 2026-12-21; HP Elite Dragonfly Chromebook (Alder Lake, OV5675), 2026-12-30.
 #
 #   ipu6-intel-camera.sh BOOT_ID        (the hook's dessert_intelcam service, at boot_completed)
 #
@@ -24,7 +24,7 @@ SYS=${DESSERT_SYSFS_ROOT:-/sys}
 PACK=${DESSERT_IPU6PUB_DIR:-$G/ipu6pub}
 WRAP=${DESSERT_IPU6HAL_WRAP:-$G/installer/ipu6hal/ipu6hal-camera.sh}
 HWDETECT=${DESSERT_HWDETECT:-$G/hwdetect.sh}
-SUPPORTED="ov02c10"
+SUPPORTED="ov02c10 ov5675"
 cfg() { sed -n "s/^$1=//p" "$G/dessert.cfg" 2>/dev/null | tail -n 1 | tr -d '\r"'; }
 
 case "$(cat "$SYS/class/dmi/id/product_name" 2>/dev/null)" in

@@ -6,6 +6,12 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/deep.XXXXXX"); trap 'rm -rf "$T"' EXIT
 FAILS=0; check() { if eval "$2"; then echo "ok - $1"; else echo "FAIL: $1"; FAILS=$((FAILS + 1)); fi; }
 sed -n '/^# --- deep sleep/,/^# --- end deep sleep ---$/p' "$H" > "$T/fn.sh"; [ -s "$T/fn.sh" ] || { echo "FAIL: block not found in hook.sh"; exit 1; }
 . "$T/fn.sh"
+sed -n '/^dessert_slate_sleep_rc() {/,/^}$/p' "$H" > "$T/slate.sh"
+. "$T/slate.sh"
+check "Slate automatic: screen only" 'dessert_slate_sleep_rc 0 | grep -q "write /sys/power/wake_lock dessert-slate-nosuspend"'
+for mode in light 1; do
+  check "Slate $mode: no wake lock" '[ "$(dessert_slate_sleep_rc "$mode")" = "    write /sys/module/printk/parameters/console_suspend Y" ]'
+done
 F=$T/mem_sleep; go() { printf '%s\n' "$1" > "$F"; O=$(dessert_deep_sleep "$F" "$2" 2>&1); }
 go '[s2idle] deep' 1; check "on: deep is chosen" "[ \"\$(cat $F)\" = deep ] && [ \"\$O\" = 'deep (DEEP_SLEEP=1)' ]"
 go '[s2idle] deep' 0; check "off: nothing is written, the modes are reported" "[ \"\$(cat $F)\" = '[s2idle] deep' ] && [ \"\$O\" = '[s2idle] deep' ]"

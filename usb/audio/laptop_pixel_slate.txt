@@ -1,0 +1,98 @@
+# Mixer controls adapted from alsa-ucm-conf, Intel/avs/avs_max98373/Google-Atlas-1.0*.conf.
+# Copyright (c) 2019, Advanced Linux Sound Architecture (ALSA) project. BSD-3-Clause, see LICENSES/BSD-3-Clause.txt.
+# Google Pixel Slate (Nocturne), AVS. The DMIC card is separate and not configured here.
+Speaker.PlaybackPCM=hw:PCH,1
+Speaker.DSPLatency=0
+Headphone=
+InternalMic=
+Mic=
+HDMI1.PlaybackPCM=hw:hdaudioB0D2,1
+HDMI1.JackDev=hdaudioB0D2 HDMI/DP,pcm=1
+HDMI2.PlaybackPCM=hw:hdaudioB0D2,2
+HDMI2.JackDev=hdaudioB0D2 HDMI/DP,pcm=2
+HDMI3.PlaybackPCM=hw:hdaudioB0D2,3
+HDMI3.JackDev=hdaudioB0D2 HDMI/DP,pcm=3
+
+# ALSA UCM Intel/avs/avs_max98373/Google-Atlas-1.0, BootSequence and Speaker EnableSequence.
+# Set up protection before enabling the amplifiers on the speaker route.
+[Boot]
+Left DAI Sel Mux=Left
+Right DAI Sel Mux=Right
+Left Output Voltage=8.60V
+Right Output Voltage=8.60V
+Left Speaker Volume=0
+Right Speaker Volume=0
+Left Digital Volume=127
+Right Digital Volume=127
+Left DHT Min Volume=0
+Right DHT Min Volume=0
+Left DHT Rot Pnt Volume=2
+Right DHT Rot Pnt Volume=2
+Left DHT Attack Step Volume=0
+Right DHT Attack Step Volume=0
+Left DHT Attack Rate=70us
+Right DHT Attack Rate=70us
+Left DHT Release Step Volume=0
+Right DHT Release Step Volume=0
+Left DHT Release Rate=1150ms
+Right DHT Release Rate=1150ms
+Left BDE LVL1 Thresh=120
+Right BDE LVL1 Thresh=120
+Left BDE LVL1 Clip Reduction Volume=58
+Right BDE LVL1 Clip Reduction Volume=58
+Left BDE LVL1 Clip Thresh Volume=60
+Right BDE LVL1 Clip Thresh Volume=60
+Left BDE LVL1 Limiter Thresh Volume=14
+Right BDE LVL1 Limiter Thresh Volume=14
+Left BDE LVL2 Thresh=117
+Right BDE LVL2 Thresh=117
+Left BDE LVL2 Clip Reduction Volume=58
+Right BDE LVL2 Clip Reduction Volume=58
+Left BDE LVL2 Clip Thresh Volume=60
+Right BDE LVL2 Clip Thresh Volume=60
+Left BDE LVL2 Limiter Thresh Volume=13
+Right BDE LVL2 Limiter Thresh Volume=13
+Left BDE LVL3 Thresh=114
+Right BDE LVL3 Thresh=114
+Left BDE LVL3 Clip Reduction Volume=56
+Right BDE LVL3 Clip Reduction Volume=56
+Left BDE LVL3 Clip Thresh Volume=60
+Right BDE LVL3 Clip Thresh Volume=60
+Left BDE LVL3 Limiter Thresh Volume=12
+Right BDE LVL3 Limiter Thresh Volume=12
+Left BDE LVL4 Thresh=112
+Right BDE LVL4 Thresh=112
+Left BDE LVL4 Mute Switch=0
+Right BDE LVL4 Mute Switch=0
+Left BDE LVL4 Hold Switch=0
+Right BDE LVL4 Hold Switch=0
+Left BDE LVL4 Clip Reduction Volume=55
+Right BDE LVL4 Clip Reduction Volume=55
+Left BDE LVL4 Clip Thresh Volume=60
+Right BDE LVL4 Clip Thresh Volume=60
+Left BDE LVL4 Limiter Thresh Volume=11
+Right BDE LVL4 Limiter Thresh Volume=11
+Left BDE Hold Time=100
+Right BDE Hold Time=100
+Left BDE Thresh Hysteresis=2
+Right BDE Thresh Hysteresis=2
+Left BDE Attack Rate=0
+Right BDE Attack Rate=0
+Left BDE Release Rate=5
+Right BDE Release Rate=5
+Left Digital Vol Sel Switch=1
+Right Digital Vol Sel Switch=1
+Left Spk Switch=0
+Right Spk Switch=0
+DSP Volume=1073741823
+[Speaker]
+Left Output Voltage=9.65V
+Right Output Voltage=9.65V
+Left DHT Switch=1
+Right DHT Switch=1
+Left BDE Switch=1
+Right BDE Switch=1
+Left VI Sense Switch=1
+Right VI Sense Switch=1
+Left Spk Switch=1
+Right Spk Switch=1

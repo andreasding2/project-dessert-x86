@@ -3,7 +3,9 @@
 Google's launcher reads no icon packs. Dessert puts the pack's pictures into the apps' own icons instead, with Android's resource overlays
 ("fabricated" ones, the kind Android itself uses for wallpaper colours). No app is changed, and everything that shows an icon follows.
 
-* **Toolbox:** Settings > General > Icon pack (`IconPacks.java`) sends the root service the request `icons` with `pack PACKAGE` or `pack none`.
+* **Toolbox:** the Icons card of the dashboard, or Settings > General > Icon pack (`IconPacks.java`) sends the root service the request `icons` with `pack PACKAGE` or `pack none`.
+  Under the list, a preview shows six of the laptop's apps with the chosen pack's icons before anything is changed (`org.dessert86.icons.Preview`, with
+  the tool's own `Pack.java`).
 * **`usb/icons.sh`** (root) runs `usb/icon-tool.jar` (`icon-tool/`, `sh icon-tool/build.sh`): `render` gives up root, reads the pack and writes
   pictures and a plan to `/data/local/tmp/dessert-icons`; `apply` makes the overlays. State: `/data/misc/dessert86/icons`.
 * **Service `dessert_icons`** waits for `/data/system/packages.list` to change and gives new and updated apps their icon. It ends at once when no pack is chosen.

@@ -70,7 +70,9 @@ for i in $(seq 1 50); do [ -f "$T/port" ] && break; sleep 0.1; done
 [ -f "$T/port" ] || die "server did not start"
 mkdir -p "$T/cls"
 javac -encoding UTF-8 --release 8 -Xlint:-options -d "$T/cls" "$ROOT"/updater-app/src/org/dessert86/updater/core/*.java \
-  "$ROOT/updater-app/test/org/dessert86/updater/core/CoreTest.java" || die "javac"
+  "$ROOT/updater-app/test/org/dessert86/updater/core/CoreTest.java" "$ROOT/updater-app/test/org/dessert86/updater/core/DashboardTest.java" || die "javac"
+mkdir "$T/dash"; java -cp "$T/cls" org.dessert86.updater.core.DashboardTest "$T/dash" "$ROOT/usb/audio/dsp" > "$T/dash.log" 2>&1; cat "$T/dash.log"
+grep -qx DASHBOARD_JAVA_PASS "$T/dash.log" || die "the dashboard's numbers"
 java -cp "$T/cls" org.dessert86.updater.core.CoreTest "$T" "$(cat "$T/port")" > "$T/java.log" 2>&1; R=$?
 cat "$T/java.log"
 if [ $R = 0 ] && grep -qx CORE_JAVA_PASS "$T/java.log"; then

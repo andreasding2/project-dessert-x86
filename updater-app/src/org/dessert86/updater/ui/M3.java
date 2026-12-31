@@ -9,6 +9,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
+import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -96,7 +97,7 @@ public final class M3 {
     }
 
     /** The MD3 focus indicator: a 3dp secondary ring, shown only for keyboard focus (buttons are not focusable in touch mode). */
-    private static Drawable focusRing(Context c, float radiusPx) {
+    static Drawable focusRing(Context c, float radiusPx) {
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[] {android.R.attr.state_focused}, roundRectBorder(Color.TRANSPARENT, M3Theme.secondary(c), dp(c, 3), radiusPx));
         s.addState(new int[] {}, new ColorDrawable(Color.TRANSPARENT));
@@ -122,24 +123,28 @@ public final class M3 {
         return c.getResources().getConfiguration().screenWidthDp >= 840;
     }
 
+    /** Columns of cards on the dashboard: three on most laptops' whole screen, two in a smaller window, one in a narrow one. */
+    public static int columns(Context c) {
+        return c.getResources().getConfiguration().screenWidthDp >= 1100 ? 3 : wide(c) ? 2 : 1;
+    }
+
     /** MD3 window margin: 16dp compact, 24dp medium and wider. */
     public static int marginDp(Context c) {
         return medium(c) ? 24 : 16;
     }
 
-    /** Width the content gets inside responsiveScaffold: the window minus both margins, at most maxWidthDp. */
-    public static int contentWidthDp(Context c, int maxWidthDp) {
-        int avail = Math.max(280, c.getResources().getConfiguration().screenWidthDp - 2 * marginDp(c));
-        return maxWidthDp > 0 ? Math.min(maxWidthDp, avail) : avail;
-    }
-
     public static View responsiveScaffold(Context c, View innerContent, int maxWidthDp) {
-        FrameLayout outer = new FrameLayout(c);
+        // The width comes from the window as it is, not from the configuration: a window that is made wider does not always make the screen again.
+        FrameLayout outer = new FrameLayout(c) {
+            @Override
+            protected void onMeasure(int w, int h) {
+                int room = MeasureSpec.getSize(w) - 2 * dp(c, marginDp(c));
+                innerContent.getLayoutParams().width = maxWidthDp > 0 ? Math.max(0, Math.min(dp(c, maxWidthDp), room)) : ViewGroup.LayoutParams.MATCH_PARENT;
+                super.onMeasure(w, h);
+            }
+        };
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                maxWidthDp > 0 ? dp(c, contentWidthDp(c, maxWidthDp)) : FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER_HORIZONTAL
-        );
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL);
         int horiz = dp(c, marginDp(c));
         lp.setMargins(horiz, 0, horiz, 0);
         outer.addView(innerContent, lp);
@@ -153,6 +158,15 @@ public final class M3 {
      * Call M3Theme.applyWindowTheme first, then setContentView with the result.
      */
     public static View screen(Activity a, View appBar, View content, int maxWidthDp) {
+        return frame(a, appBar, null, null, maxWidthDp, content);
+    }
+
+    /** As screen, with a page of its own scroll for each content, side by side in pager, and a bar that floats over their lower end. */
+    public static View pagedScreen(Activity a, View appBar, FloatingBar bar, Pager pager, int maxWidthDp, View... pages) {
+        return frame(a, appBar, bar, pager, maxWidthDp, pages);
+    }
+
+    private static View frame(Activity a, View appBar, FloatingBar bar, Pager pager, int maxWidthDp, View... pages) {
         final LinearLayout outer = new LinearLayout(a);
         outer.setOrientation(LinearLayout.VERTICAL);
         final int flat = M3Theme.surface(a), raised = M3Theme.surfaceContainer(a);
@@ -160,34 +174,75 @@ public final class M3 {
         appBar.setBackgroundColor(flat);
         outer.addView(appBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final ScrollView scroll = new ScrollView(a);
-        scroll.setId(org.dessert86.updater.R.id.screen_scroll);
-        scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
-        scroll.addView(responsiveScaffold(a, content, maxWidthDp));
-        outer.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
+        final ScrollView[] scrolls = new ScrollView[pages.length];
         final boolean[] lifted = {false};
-        scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
-            boolean up = y > 0;
+        final ValueAnimator[] run = {null};
+        final Runnable lift = () -> {
+            boolean up = scrolls[pager == null ? 0 : pager.page()].getScrollY() > 0;
             if (up == lifted[0]) return;
             lifted[0] = up;
+            if (run[0] != null) run[0].cancel();
             ValueAnimator an = ValueAnimator.ofArgb(up ? flat : raised, up ? raised : flat);
             an.setDuration(300);
             an.setInterpolator(EMPHASIZED);
             an.addUpdateListener(va -> {
                 int col = (int) va.getAnimatedValue();
                 appBar.setBackgroundColor(col);
+                if (bar != null) bar.paper(col);
                 outer.setBackgroundColor(col);
             });
+            run[0] = an;
             an.start();
-        });
+        };
+        final int[] ids = {R.id.screen_scroll, R.id.screen_scroll_2};
+        for (int i = 0; i < pages.length; i++) {
+            ScrollView scroll = new ScrollView(a) {
+                @Override
+                protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {   // what gets the focus stops above the bar, not behind it
+                    Rect whole = new Rect(r);
+                    if (bar != null) whole.bottom += getPaddingBottom();
+                    return super.computeScrollDeltaToGetChildRectOnScreen(whole);
+                }
+            };
+            scroll.setId(ids[i]);
+            scroll.setFillViewport(true);
+            scroll.setClipToPadding(false);
+            scroll.addView(responsiveScaffold(a, pages[i], maxWidthDp));
+            scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> lift.run());
+            scrolls[i] = scroll;
+            if (pager != null) pager.addView(scroll);
+        }
+        if (pager != null) pager.onSettled(lift);
+        View body = scrolls[0];
+        final FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        if (pager != null) {
+            FrameLayout both = new FrameLayout(a) {
+                @Override
+                public void onDescendantInvalidated(View child, View target) {
+                    super.onDescendantInvalidated(child, target);
+                    if (child == pager) bar.invalidate();   // the page shows through the bar
+                }
+            };
+            both.addView(pager);
+            both.addView(bar, place);
+            body = both;
+        }
+        outer.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         outer.setOnApplyWindowInsetsListener((v, insets) -> {
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             Insets ime = insets.getInsets(WindowInsets.Type.ime());
             v.setPadding(bars.left, bars.top, bars.right, 0);
-            scroll.setPadding(0, 0, 0, Math.max(bars.bottom, ime.bottom));
+            boolean typing = ime.bottom > bars.bottom;   // the keyboard on the screen takes the bar's place
+            int space = 0;
+            if (bar != null) {
+                int gap = dp(a, FloatingBar.MARGIN);
+                bar.setVisibility(typing ? View.GONE : View.VISIBLE);
+                place.setMargins(gap, 0, gap, gap + bars.bottom);
+                bar.setLayoutParams(place);
+                if (!typing) space = dp(a, FloatingBar.HEIGHT) + gap;
+            }
+            for (ScrollView s : scrolls) s.setPadding(0, 0, 0, Math.max(bars.bottom, ime.bottom) + space);
             return WindowInsets.CONSUMED;
         });
         return outer;
@@ -261,6 +316,66 @@ public final class M3 {
         return card(c, 16);
     }
 
+    /** A dashboard card in its own colour (M3Theme.BLUE ...): an icon, the title and what it is about. */
+    public static LinearLayout card(Context c, int accent, int iconRes, String title, String about) {
+        LinearLayout l = card(c, 20);
+        l.setBackground(roundRectBorder(M3Theme.accentCard(c, accent), M3Theme.outlineVariant(c), dp(c, 1), dp(c, 20)));
+        LinearLayout head = new LinearLayout(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0, 0, 0, dp(c, 16));
+        ImageView i = new ImageView(c);
+        i.setImageDrawable(icon(c, iconRes, M3Theme.accent(c, accent), 24));
+        i.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        i.setPadding(dp(c, 8), dp(c, 8), dp(c, 8), dp(c, 8));
+        i.setBackground(roundRect(M3Theme.accentContainer(c, accent), dp(c, 12)));
+        i.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40));
+        ilp.setMarginEnd(dp(c, 12));
+        head.addView(i, ilp);
+        LinearLayout words = new LinearLayout(c);
+        words.setOrientation(LinearLayout.VERTICAL);
+        TextView t = titleMedium(c, title);
+        t.setAccessibilityHeading(true);
+        words.addView(t);
+        words.addView(bodySmall(c, about));
+        head.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        l.addView(head);
+        return l;
+    }
+
+    /** A small pill: an icon and a few words. */
+    public static TextView pill(Context c, int iconRes, int accent, String text) {
+        TextView t = bodySmall(c, text);
+        t.setTextColor(M3Theme.onSurface(c));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setSingleLine(true);
+        t.setCompoundDrawablesRelative(icon(c, iconRes, M3Theme.accent(c, accent), 16), null, null, null);
+        t.setCompoundDrawablePadding(dp(c, 6));
+        t.setPadding(dp(c, 12), dp(c, 6), dp(c, 14), dp(c, 6));
+        t.setBackground(roundRectBorder(M3Theme.surfaceContainerLow(c), M3Theme.outlineVariant(c), dp(c, 1), FULL));
+        return t;
+    }
+
+    /** A choice chip (MD3 filter chip): the chosen one is filled with the card's colour. */
+    public static Button chip(Context c, String label, int accent, View.OnClickListener l) {
+        Button b = outlinedButton(c, label, l);
+        b.setTag(accent);
+        setChip(b, false);
+        return b;
+    }
+
+    public static void setChip(Button b, boolean on) {
+        Context c = b.getContext();
+        int a = (int) b.getTag();
+        int bg = on ? M3Theme.accentContainer(c, a) : Color.TRANSPARENT, edge = on ? M3Theme.accent(c, a) : M3Theme.outlineVariant(c);
+        float r = dp(c, 8);
+        b.setSelected(on);
+        b.setTextColor(on ? M3Theme.accent(c, a) : M3Theme.onSurfaceVariant(c));
+        Drawable face = new LayerDrawable(new Drawable[] {ripple(roundRectBorder(bg, edge, dp(c, 1), r), alpha(M3Theme.onSurface(c), 0.12f), r), focusRing(c, r)});
+        b.setBackground(new InsetDrawable(face, 0, dp(c, 6), 0, dp(c, 6)));
+        b.setPadding(dp(c, 16), 0, dp(c, 16), 0);   // (a new background brings its own)
+    }
+
     /**
      * A banner picture with rounded corners, drawn at width / aspect height (capped at maxHeightDp)
      * and cropped to the middle.
@@ -328,6 +443,7 @@ public final class M3 {
         v.setImageResource(drawableRes);
         v.setScaleType(ImageView.ScaleType.FIT_CENTER);
         v.setBackground(roundRectBorder(fill, M3Theme.outlineVariant(c), dp(c, 1), dp(c, radiusDp)));
+        v.setForeground(roundRectBorder(Color.TRANSPARENT, M3Theme.outlineVariant(c), dp(c, 1), dp(c, radiusDp)));   // over the picture's edge
         v.setClipToOutline(true);
         v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return v;

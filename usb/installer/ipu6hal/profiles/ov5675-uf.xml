@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  Project Dessert x86: Intel IPU6 HAL sensor profile for a front OV5675 on Alder, Raptor or Meteor Lake (first: HP Elite Dragonfly
+  Chromebook, Alder Lake-P 8086:465d, "ov5675 2-0036" on CSI2 2, 2026-12-30). Intel's pack has this sensor's tuning (ov5675.aiqb) and
+  processing graph (graph_settings_ov5675.xml, made for IPU6 EP) for Meteor Lake only, and a profile for Intel's own kernel driver:
+  other entity names, compressed raw pictures. This one is for the driver in the kernel. ipu6hal-camera.sh add_profiles() puts it and
+  copies of the two files into the unpacked pack; the pack itself stays as Intel made it. The graph is the same on both chips
+  (tools/test_ipu6_profile.py). Same layout as tools/ipu6hal/ov5675-uf.xml, the Latitude 7320's, which is another module (OV5678).
+-->
+
+<CameraSettings>
+    <Sensor name="ov5675-uf" description="OV5675 front camera, Alder, Raptor and Meteor Lake.">
+        <MediaCtlConfig id="0" mediaCfg="1" ConfigMode="AUTO" outputWidth="2592" outputHeight="1944" format="V4L2_PIX_FMT_SGRBG10">
+            <format name="ov5675 $I2CBUS" pad="0" width="2592" height="1944" format="V4L2_MBUS_FMT_SGRBG10_1X10"/>
+            <format name="Intel IPU6 CSI2 $CSI_PORT" pad="0" width="2592" height="1944" format="V4L2_MBUS_FMT_SGRBG10_1X10"/>
+
+            <link srcName="ov5675 $I2CBUS" srcPad="0" sinkName="Intel IPU6 CSI2 $CSI_PORT" sinkPad="0" enable="true"/>
+            <link srcName="Intel IPU6 CSI2 $CSI_PORT" srcPad="1" sinkName="Intel IPU6 ISYS Capture $CAPTURE_ID" sinkPad="0" enable="true"/>
+
+            <videonode name="Intel IPU6 ISYS Capture $CAPTURE_ID" videoNodeType="VIDEO_GENERIC"/>
+            <videonode name="Intel IPU6 CSI2 $CSI_PORT" videoNodeType="VIDEO_ISYS_RECEIVER"/>
+            <videonode name="ov5675 $I2CBUS" videoNodeType="VIDEO_PIXEL_ARRAY"/>
+        </MediaCtlConfig>
+
+        <StaticMetadata>
+            <!-- format,widthxheight,field(none:0,alternate:7),mcId -->
+            <!-- of the sizes Intel's graph_settings_ov5675.xml has; ipu6hal-camera.sh asks for the first two and the last -->
+            <supportedStreamConfig value="V4L2_PIX_FMT_NV12,1920x1080,0,0,
+                                          V4L2_PIX_FMT_NV12,1600x1200,0,0,
+                                          V4L2_PIX_FMT_NV12,1280x720,0,0,
+                                          V4L2_PIX_FMT_NV12,640x480,0,0,
+                                          V4L2_PIX_FMT_NV12,2560x1920,0,0"/>
+            <supportedFeatures value="MANUAL_EXPOSURE,
+                                      MANUAL_WHITE_BALANCE,
+                                      IMAGE_ENHANCEMENT,
+                                      NOISE_REDUCTION,
+                                      PER_FRAME_CONTROL,
+                                      SCENE_MODE"/>
+            <!-- the longest exposure at 15 pictures a second -->
+            <supportedAeExposureTimeRange value="AUTO,10,66666"/>
+            <supportedAeGainRange value="AUTO,0,60"/>
+            <fpsRange value="15,15,15,30,30,30"/>
+            <evRange value="-6,6"/>
+            <evStep value="1,3"/>
+            <supportedAeMode value="AUTO,MANUAL"/>
+            <supportedVideoStabilizationModes value="OFF"/>
+            <supportedSceneMode value="NORMAL"/>
+            <supportedAntibandingMode value="AUTO,50Hz,60Hz,OFF"/>
+            <supportedAwbMode value="AUTO,INCANDESCENT,FLUORESCENT,DAYLIGHT,FULL_OVERCAST,PARTLY_OVERCAST,SUNSET,VIDEO_CONFERENCE,MANUAL_CCT_RANGE,MANUAL_WHITE_POINT,MANUAL_GAIN,MANUAL_COLOR_TRANSFORM"/>
+            <supportedAfMode value="OFF"/>
+        </StaticMetadata>
+
+        <supportedTuningConfig value="NORMAL,VIDEO,ov5675,STILL_CAPTURE,VIDEO,ov5675" />
+
+        <!-- The lard tags configuration. Every tag should be 4-characters. -->
+        <!-- <TuningMode, cmc tag, aiq tag, isp tag, others tag>  -->
+        <lardTags value="VIDEO,DFLT,DFLT,DFLT,DFLT"/>
+
+        <supportedISysSizes value="2592x1944"/>
+        <supportedISysFormat value="V4L2_PIX_FMT_SGRBG10"/>
+        <enableAIQ value="true"/>
+        <iSysRawFormat value="V4L2_PIX_FMT_SGRBG10"/>
+        <pSysFormat value="V4L2_PIX_FMT_NV12"/>
+        <initialSkipFrame value="0"/>
+        <exposureLag value="2"/>
+        <gainLag value="2"/>
+        <ltmGainLag value="1"/>
+        <yuvColorRangeMode value="full"/>
+        <graphSettingsFile value="graph_settings_ov5675.xml"/>
+        <graphSettingsType value="dispersed"/>
+        <enablePSysProcessor value="true"/>
+        <dvsType value="IMG_TRANS"/>
+        <enableAiqd value = "true"/>
+        <useCrlModule value = "false"/>
+        <maxRequestsInflight value="5"/>
+        <resetLinkRoute value="false"/>
+    </Sensor>
+</CameraSettings>

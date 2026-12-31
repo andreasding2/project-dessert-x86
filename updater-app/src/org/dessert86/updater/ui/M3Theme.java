@@ -173,6 +173,30 @@ public final class M3Theme {
         return role(c, "on_secondary_container", "accent2", 10, 90, "#062020", "#CCE8E7");
     }
 
+    // ---------------------------------------------------------------- the dashboard's cards: a colour each
+    public static final int BLUE = 0, TEAL = 1, GREEN = 2, CORAL = 3, PURPLE = 4, AMBER = 5;
+    /** light: accent, its container, the card; dark: the same three. */
+    private static final String[][] CARDS = {
+            {"#2F5F9E", "#D6E4F7", "#F6F9FD", "#A6C8F5", "#23446F", "#181F27"},
+            {"#0F6D73", "#C9ECEB", "#F2FAF9", "#7FD6D4", "#0F4C50", "#152221"},
+            {"#2B6E3F", "#CDEBD3", "#F4FAF3", "#93D7A2", "#1E4F2D", "#17211A"},
+            {"#A63F2E", "#FBDAD2", "#FEF6F3", "#FFB4A3", "#6E2A1E", "#271C1A"},
+            {"#6A4AA5", "#E6DBFA", "#F9F6FE", "#CDB8F7", "#4A3478", "#1F1B28"},
+            {"#7D5800", "#F9E1AE", "#FDF8EC", "#F0C063", "#594000", "#241F15"}};
+
+    /** A card's accent colour, for its icon, graph and numbers (primary with the system colors on). */
+    public static int accent(Context c, int card) {
+        return systemColors(c) ? primary(c) : Color.parseColor(CARDS[card][isDark(c) ? 3 : 0]);
+    }
+
+    public static int accentContainer(Context c, int card) {
+        return systemColors(c) ? secondaryContainer(c) : Color.parseColor(CARDS[card][isDark(c) ? 4 : 1]);
+    }
+
+    public static int accentCard(Context c, int card) {
+        return systemColors(c) ? surfaceContainer(c) : Color.parseColor(CARDS[card][isDark(c) ? 5 : 2]);
+    }
+
     // ---------------------------------------------------------------- status colors (static: they keep their meaning on any wallpaper)
     public static int success(Context c) {
         return isDark(c) ? Color.parseColor("#6DD58C") : Color.parseColor("#146C2E");

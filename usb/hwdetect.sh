@@ -446,6 +446,13 @@ dessert_hp1012_rear_opts() {
 dessert_model_opts() {
   _mdir=${DESSERT_SYSFS_ROOT:-/sys}/class/dmi/id
   case "$(cat "$_mdir/sys_vendor" 2>/dev/null)/$(cat "$_mdir/board_name" 2>/dev/null)" in
+    Google/*)
+      # Pixel Slate: loading Hammer resets the machine. The generic HID drivers handle the cover.
+      [ "$(cat "$_mdir/product_name" 2>/dev/null)" = Nocturne ] || return 0
+      echo "blacklist hid_google_hammer"
+      # AVS drives the MAX98373 speakers. The Skylake firmware predates the driver's version check.
+      echo "options snd_intel_dspcfg dsp_driver=4"
+      echo "options snd_soc_avs ignore_fw_version=1 obsolete_card_names=1" ;;
     # Aspire E5-475G (its product name is empty): black after opening the lid. Its owner needs both; with enable_dc=-1 it came back.
     Acer/AntMan_SK) echo "options i915 enable_dc=0 enable_psr=0" ;;
     # RTL8822CE Wi-Fi: seconds after a sleep the chip no longer left its deep power saving and answered nothing (report b9f49d98)

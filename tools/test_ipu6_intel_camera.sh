@@ -48,6 +48,40 @@ cmp -s "$W" "$ROOT/tools/ipu6hal/ipu6hal-camera.sh" || fail "the two ipu6hal-cam
 grep -q '^    ov02c10) W=1920 H=1080 OPTS="--preview 1920x1080 --active 1928x1092" STILL= ;;' "$W" || fail "no ov02c10 case"
 grep -q 'CAMERA_CFG_PATH=/etc/camera/$CFGDIR/' "$W" || fail "config folder fixed to ipu6"
 grep -q '\[ -n "$STILL" \] && OPTS="$OPTS --still $STILL"' "$W" || fail "--still with an empty STILL"
+# An Alder Lake Chromebook with the OV5675 and no word on its place (HP Elite Dragonfly Chromebook): Intel tunes it for Meteor Lake only,
+# our profile makes it work on both. The Latitude 7320's own values (low light, saturation) are for its other module, not for this one.
+S2=$T/sys2; mkdir -p "$S2/class/dmi/id" "$S2/bus/pci/devices/0000:00:05.0" "$S2/devices/i2c-OVTI5675:00" "$S2/bus/i2c/devices" "$S2/class/video4linux/v4l-subdev4" "$S2/drivers/ov5675"
+echo Redrix > "$S2/class/dmi/id/product_name"; echo 0x8086 > "$S2/bus/pci/devices/0000:00:05.0/vendor"; echo 0x465d > "$S2/bus/pci/devices/0000:00:05.0/device"
+ln -s "$S2/devices/i2c-OVTI5675:00" "$S2/bus/i2c/devices/i2c-OVTI5675:00"; ln -s "$S2/drivers/ov5675" "$S2/devices/i2c-OVTI5675:00/driver"
+echo "ov5675 2-0036" > "$S2/class/video4linux/v4l-subdev4/name"; ln -s "$S2/devices/i2c-OVTI5675:00" "$S2/class/video4linux/v4l-subdev4/device"
+echo pack > "$G/ipu6pub/root.tgz"
+run2() { rm -f "$T/log"; DESSERT_G=$G DESSERT_SYSFS_ROOT=$S2 DESSERT_MODALIAS=$T/modules.alias DESSERT_INTELCAM_LOG=$T/log DESSERT_INTELCAM_DRYRUN=1 sh "$L" 7; }
+run2; grep -q "dry run: .*ipu6hal-camera.sh --sensor ov5675 /dev/media0 channel:camera0" "$T/log" || fail "ov5675 on Alder Lake not started"
+echo 0x9a19 > "$S2/bus/pci/devices/0000:00:05.0/device"; run2; grep -q "no sensor to start" "$T/log" || fail "ov5675 started on Tiger Lake, where the pack has no tuning"
+# the profile goes into the unpacked pack: Meteor Lake's tuning and graph to Alder Lake's folder, our media links, every port once
+sed -n '/^add_profiles() {/,/^}/p' "$W" > "$T/fn"; [ -s "$T/fn" ] || fail "no add_profiles"
+R=$T/root; SELF=$ROOT/usb/installer/ipu6hal
+for v in ipu6ep ipu6epmtl; do mkdir -p "$R/etc/camera/$v/gcss" "$R/etc/camera/$v/sensors"; done
+echo '<availableSensors value="ov13b10-wf-2,ov02c10-uf-1"/>' > "$R/etc/camera/ipu6ep/libcamhal_profile.xml"
+echo '<availableSensors value="ov5675-uf-4,ov02c10-uf-1"/>' > "$R/etc/camera/ipu6epmtl/libcamhal_profile.xml"
+. "$T/fn"
+add_profiles; [ ! -e "$R/etc/camera/ipu6ep/sensors/ov5675-uf.xml" ] || fail "a profile without Intel's tuning (the 7320's own pack)"
+echo tuning > "$R/etc/camera/ipu6epmtl/ov5675.aiqb"; echo graph > "$R/etc/camera/ipu6epmtl/gcss/graph_settings_ov5675.xml"
+add_profiles > /dev/null; add_profiles > /dev/null
+for v in ipu6ep ipu6epmtl; do
+  cmp -s "$SELF/profiles/ov5675-uf.xml" "$R/etc/camera/$v/sensors/ov5675-uf.xml" && [ "$(cat "$R/etc/camera/$v/ov5675.aiqb")" = tuning ] && [ "$(cat "$R/etc/camera/$v/gcss/graph_settings_ov5675.xml")" = graph ] || fail "$v: files not in place"
+  for port in 0 1 2 3 4 5; do [ "$(grep -o "ov5675-uf-$port[,\"]" "$R/etc/camera/$v/libcamhal_profile.xml" | wc -l)" = 1 ] || fail "$v: port $port not exactly once"; done
+  grep -q "ov02c10-uf-1" "$R/etc/camera/$v/libcamhal_profile.xml" || fail "$v: another sensor lost"
+done
+# what the profile asks for: our kernel's names, no compression (Intel's own driver only), sizes the graph has
+X=$SELF/profiles/ov5675-uf.xml
+grep -q 'Intel IPU6 CSI2 $CSI_PORT' "$X" && ! grep -q 'CSI-2\|BE SOC\|Compression' "$X" || fail "profile is not for the kernel's own IPU6 driver"
+# the wrapper's options, by platform: run up to the feeder with stand-ins
+opts() { sed -e '/^prepare || exit 1/d' -e 's/^LD_LIBRARY_PATH=.*/echo "RUN $OPTS"; exit 0/' "$W" > "$T/w.sh"; IPU6HAL_PLATFORM=$1 DESSERT_CFG=/nonexistent sh "$T/w.sh" --sensor ov5675 channel:camera0 | grep ^RUN; }
+[ "$(opts ipu6ep)" = "RUN --preview 1920x1080,1600x1200 --active 2592x1944 --still 2560x1920:video --rotate 0" ] || fail "options on ipu6ep: $(opts ipu6ep)"
+[ "$(opts '')" = "RUN --preview 1920x1080,1920x1440 --active 2592x1944 --lowlight 150,800,50 --still 2560x1920:video --rotate 0" ] || fail "the 7320's options changed: $(opts '')"
+P=$ROOT/usb/ipu6pub/root.tgz; [ -f "$P" ] || P=$ROOT/build/ipu6hal-public/root.tgz
+if [ -f "$P" ]; then python3 "$ROOT/tools/test_ipu6_profile.py" "$P" "$X" || fail "the profile does not fit Intel's pack"; else echo "skip: no camera pack here"; fi
 # hook.sh queues the service only with the pack
 grep -q 'service dessert_intelcam /system/bin/sh /postinstall/dessert/installer/bin/ipu6-intel-camera.sh $N' "$ROOT/usb/hook.sh" || fail "no service in hook.sh"
 echo IPU6_INTEL_CAMERA_TEST_PASS

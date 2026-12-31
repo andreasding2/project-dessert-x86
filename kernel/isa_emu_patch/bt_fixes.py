@@ -36,7 +36,17 @@ Only bluetooth.ko and btusb.ko change (and a quirk number in hci.h, two fields i
    and aborts on any other, at every start: Bluetooth turns itself off and on in a loop. Remember the commands the user channel sent, and
    turn an answer to none of them into the empty answer (opcode 0) that a controller may send at any time: the stack takes the number of
    free command slots from it and nothing else. Found by CapivaOS (issue 556), which drops the event in its own Bluetooth stack; ours is
-   Google's, closed."""
+   Google's, closed.
+8. bluetooth: after S3 the chip is a new device that loads its firmware for 1.5 s. Android's stack dies of the lost chip, and Google's HAL
+   may then repair: it waits a second for a chip to be listed, writes to its reset file, waits up to 10 s for "gone" and "back", and refuses
+   its client all that time ("BluetoothHciServer is not in Ready state"): the new stack aborts in initializationComplete, a second crash.
+   The kernel announces a chip only after its setup, and fix 6 held the write until then too. Now:
+   - a controller that was reset by user space or lost while in use is announced 100 ms after it is back (the HAL opens its listener anew
+     for each step, and after S3 the chip is back 10 ms before user space runs);
+   - a reset during the first setup is noted and returns at once, "gone" and 100 ms later "back" are announced; done only if the setup fails;
+   - whoever opens a controller during its first setup waits for the end of that instead of getting EBUSY;
+   - the number (and the debugfs folder of that name) is free again when a controller is removed, as it was before Linux 5.14, not when the
+     last user lets go of it: the chip came back under another number, and the HAL's reset went to a file that was gone."""
 import sys
 
 root = (sys.argv[1] if len(sys.argv) > 1 else '/build/src').rstrip('/')
@@ -305,4 +315,178 @@ static void hci_tx_work(struct work_struct *work)
 			hci_user_channel_unasked(hdev, skb);
 		}
 '''),
+]))
+
+edit('include/net/bluetooth/hci.h', ('a reset that waits for the first setup', [
+    ('	HCI_MESH_SENDING,\n', '''	HCI_MESH_SENDING,
+
+	/* dessert: a reset that waits for the first setup: done if that fails */
+	HCI_RESET_WANTED,
+'''),
+]))
+
+edit('include/net/bluetooth/hci_core.h', ('controllers that Google', [
+    ('	struct delayed_work	power_off;\n', '''	struct delayed_work	power_off;
+	struct delayed_work	announce;	/* dessert: hci_announce_soon() */
+'''),
+    ('int hci_register_dev(struct hci_dev *hdev);\n', '''int hci_register_dev(struct hci_dev *hdev);
+/* dessert: controllers that Google's HAL waits for (hci_core.c) */
+extern atomic_t hci_missed_index;
+void hci_announce_soon(struct hci_dev *hdev);
+'''),
+]))
+
+edit('net/bluetooth/hci_sysfs.c', ('whoever asks for a reset during the first setup does not wait', [
+    (''' * Waits for the setup to end. True when it worked: the controller is as fresh as after a reset. HCI_SETUP stays set when it failed.
+ */
+static bool hci_reset_not_needed(struct hci_dev *hdev)
+{
+	int tries = 0;
+
+	if (!hci_dev_test_flag(hdev, HCI_SETUP))
+		return false;
+	while (work_busy(&hdev->power_on)) {
+		if (hci_dev_test_flag(hdev, HCI_UNREGISTER))
+			return true;
+		if (++tries > 500 || msleep_interruptible(20))
+			return false;
+	}
+	if (hci_dev_test_flag(hdev, HCI_SETUP))
+		return false;
+	bt_dev_info(hdev, "just set up, reset from user space not needed");
+	return true;
+}
+''', ''' * It is noted for hci_power_on(), which does it if the setup fails. HCI_SETUP without a running power_on: it has failed already.
+ * dessert: whoever asks for a reset during the first setup does not wait: Google's HAL turns every client away until it hears of a
+ * controller. As after a real reset it hears "gone" now and "back" soon.
+ */
+static bool hci_reset_put_off(struct hci_dev *hdev)
+{
+	if (!hci_dev_test_flag(hdev, HCI_SETUP))
+		return false;
+	hci_dev_set_flag(hdev, HCI_RESET_WANTED);
+	if (!work_busy(&hdev->power_on) && hci_dev_test_flag(hdev, HCI_SETUP)) {
+		hci_dev_clear_flag(hdev, HCI_RESET_WANTED);
+		return false;
+	}
+	bt_dev_info(hdev, "being set up, reset from user space only if that fails");
+	mgmt_index_removed(hdev);
+	hci_announce_soon(hdev);
+	return true;
+}
+'''),
+    ('''	if (hdev->reset && !hci_reset_not_needed(hdev))
+		hdev->reset(hdev);
+''', '''	if (hdev->reset && !hci_reset_put_off(hdev)) {
+		atomic_set(&hci_missed_index, hdev->id);
+		hdev->reset(hdev);
+	}
+'''),
+    ('#include <linux/delay.h>\n', ''),
+]))
+
+edit('net/bluetooth/hci_core.c', ('the setup failed, now the reset', [
+    ('''		mgmt_set_powered_failed(hdev, err);
+		hci_dev_unlock(hdev);
+''', '''		mgmt_set_powered_failed(hdev, err);
+		hci_dev_unlock(hdev);
+		/* dessert: the setup failed, now the reset that user space asked for meanwhile (hci_sysfs.c) */
+		if (hci_dev_test_flag(hdev, HCI_SETUP) && hci_dev_test_and_clear_flag(hdev, HCI_RESET_WANTED) && hdev->reset &&
+		    !hci_dev_test_flag(hdev, HCI_UNREGISTER)) {
+			atomic_set(&hci_missed_index, hdev->id);
+			hdev->reset(hdev);
+		}
+'''),
+]))
+
+edit('net/bluetooth/hci_core.c', ('the number is free as soon as the controller is gone', [
+    ('''	device_del(&hdev->dev);
+	/* Actual cleanup is deferred until hci_release_dev(). */
+''', '''	device_del(&hdev->dev);
+	/* dessert: the number is free as soon as the controller is gone, also while a user channel still holds it: after S3 the same
+	 * controller comes back at once and keeps its name. The debugfs folder has that name too.
+	 */
+	debugfs_remove_recursive(hdev->debugfs);
+	hdev->debugfs = ERR_PTR(-ENODEV);
+	ida_free(&hci_index_ida, hdev->id);
+	/* Actual cleanup is deferred until hci_release_dev(). */
+'''),
+    ('	ida_destroy(&hdev->unset_handle_ida);\n	ida_free(&hci_index_ida, hdev->id);\n', '	ida_destroy(&hdev->unset_handle_ida);\n'),
+]))
+
+edit('net/bluetooth/hci_core.c', ('the controller that somebody misses', [
+    ('static void hci_power_off(struct work_struct *work)\n', '''/* dessert: the controller that somebody misses: user space reset it, or it went while in use. -1: none. Google's HAL turns every client
+ * away until it hears that such a one is back, so it hears so before the first setup ends, but not at once: it opens its listener anew
+ * after "gone", and after deep sleep the controller is back before user space runs.
+ */
+atomic_t hci_missed_index = ATOMIC_INIT(-1);
+
+static void hci_announce(struct work_struct *work)
+{
+	struct hci_dev *hdev = container_of(work, struct hci_dev, announce.work);
+
+	if (!hci_dev_test_flag(hdev, HCI_UNREGISTER) && !hci_dev_test_flag(hdev, HCI_USER_CHANNEL))
+		mgmt_index_added(hdev);
+}
+
+void hci_announce_soon(struct hci_dev *hdev)
+{
+	schedule_delayed_work(&hdev->announce, msecs_to_jiffies(100));
+}
+
+static void hci_power_off(struct work_struct *work)
+'''),
+    ('	INIT_DELAYED_WORK(&hdev->power_off, hci_power_off);\n', '''	INIT_DELAYED_WORK(&hdev->power_off, hci_power_off);
+	INIT_DELAYED_WORK(&hdev->announce, hci_announce);
+'''),
+    ('''	msft_register(hdev);
+
+	queue_work(hdev->req_workqueue, &hdev->power_on);
+''', '''	msft_register(hdev);
+
+	queue_work(hdev->req_workqueue, &hdev->power_on);
+	if (atomic_cmpxchg(&hci_missed_index, hdev->id, -1) == hdev->id)
+		hci_announce_soon(hdev);
+'''),
+    ('''	disable_delayed_work_sync(&hdev->ncmd_timer);
+	hci_devcd_shutdown(hdev);
+''', '''	disable_delayed_work_sync(&hdev->ncmd_timer);
+	disable_delayed_work_sync(&hdev->announce);
+	if (hci_dev_test_flag(hdev, HCI_USER_CHANNEL))
+		atomic_set(&hci_missed_index, hdev->id);
+	hci_devcd_shutdown(hdev);
+'''),
+]))
+
+edit('net/bluetooth/hci_sock.c', ('a user channel waits for the first setup', [
+    ('static int hci_sock_bind(struct socket *sock, struct sockaddr *addr,\n', '''/* dessert: a user channel waits for the first setup (at most 10 s) instead of being told EBUSY: the controller may be announced before that
+ * ends (hci_core.c). Deep sleep interrupts this, and the call starts anew with the controller that has the number then.
+ */
+static int hci_sock_wait_setup(struct hci_dev *hdev)
+{
+	int tries = 0;
+
+	while (hci_dev_test_flag(hdev, HCI_SETUP) && work_busy(&hdev->power_on) && ++tries <= 500) {
+		if (hci_dev_test_flag(hdev, HCI_UNREGISTER))
+			return -ENODEV;
+		if (msleep_interruptible(20))
+			return -ERESTARTSYS;
+	}
+	return 0;
+}
+
+static int hci_sock_bind(struct socket *sock, struct sockaddr *addr,
+'''),
+    ('''		if (test_bit(HCI_INIT, &hdev->flags) ||
+		    hci_dev_test_flag(hdev, HCI_SETUP) ||
+''', '''		err = hci_sock_wait_setup(hdev);
+		if (err) {
+			hci_dev_put(hdev);
+			goto done;
+		}
+
+		if (test_bit(HCI_INIT, &hdev->flags) ||
+		    hci_dev_test_flag(hdev, HCI_SETUP) ||
+'''),
+    ('#include <linux/compat.h>\n', '#include <linux/compat.h>\n#include <linux/delay.h>\n'),
 ]))

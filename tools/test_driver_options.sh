@@ -32,6 +32,15 @@ model Acer AntMan_SK
 is "Acer E5-475G" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS='i915.enable_dc=-1' opts)" "options i915 enable_dc=0 enable_psr=0;options i915 enable_dc=-1;"
 model "TECNO Mobile Limited" "MEGABOOK K16SDA"
 is "TECNO K16SDA" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS= opts)" "options rtw88_core disable_lps_deep=1;"
+model Google BoardName
+echo Nocturne > "$T/dmi/class/dmi/id/product_name"
+is "Slate: use the product even if the board differs" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS= opts)" \
+  "blacklist hid_google_hammer;options snd_intel_dspcfg dsp_driver=4;options snd_soc_avs ignore_fw_version=1 obsolete_card_names=1;"
+model Other Nocturne
+is "Nocturne without Google" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS= opts)" ""
+model Google Nocturne
+echo Other > "$T/dmi/class/dmi/id/product_name"
+is "another Google product" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS= opts)" ""
 model Acer Other
 is "another Acer" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS= opts)" ""
 

@@ -74,6 +74,26 @@ kernel_ok() {
     return 1
 }
 
+# Sensors that Intel's public pack tunes for one platform only although another has the same processing graph: our profile (profiles/,
+# media links of the kernel's own driver) and copies of Intel's tuning and graph go into the unpacked root, never into the pack.
+add_profiles() {
+    ap_src=$R/etc/camera/ipu6epmtl
+    [ -s "$ap_src/ov5675.aiqb" ] && [ -s "$ap_src/gcss/graph_settings_ov5675.xml" ] && [ -s "$SELF/profiles/ov5675-uf.xml" ] || return 0
+    for ap in ipu6ep ipu6epmtl; do
+        ap_d=$R/etc/camera/$ap
+        [ -s "$ap_d/libcamhal_profile.xml" ] || continue
+        if [ "$ap" != ipu6epmtl ]; then
+            cp "$ap_src/ov5675.aiqb" "$ap_d/" && cp "$ap_src/gcss/graph_settings_ov5675.xml" "$ap_d/gcss/" || return 1
+        fi
+        cp "$SELF/profiles/ov5675-uf.xml" "$ap_d/sensors/" || return 1
+        for ap_n in 5 4 3 2 1 0; do
+            grep -q "ov5675-uf-$ap_n[,\"]" "$ap_d/libcamhal_profile.xml" ||
+                sed -i "s/<availableSensors value=\"/&ov5675-uf-$ap_n,/" "$ap_d/libcamhal_profile.xml" || return 1
+        done
+    done
+    echo "ipu6hal: profile for the ov5675 added"
+}
+
 prepare() {
     if ! grep -q '^intel_ipu6_psys ' /proc/modules; then
         kernel_ok || return 1
@@ -114,6 +134,7 @@ prepare() {
                 cp "$SELF/ipu6hal_feeder" "$R/usr/bin/ipu6hal_feeder" && chmod 755 "$R/usr/bin/ipu6hal_feeder" &&
                     echo "ipu6hal: feeder from $SELF (update set)" || { echo "ipu6hal: cannot copy $SELF/ipu6hal_feeder"; rc=1; }
             fi
+            [ $rc = 0 ] && { add_profiles || echo "ipu6hal: WARNING: cannot add the ov5675 profile"; }
             size=$(du -sh "$R" 2>/dev/null | cut -f1)  # before the binds (du would walk /sys)
             for d in dev sys proc; do
                 [ $rc = 0 ] && { mount -o bind /$d "$R/$d" || rc=1; }
@@ -149,7 +170,9 @@ done
 # The rear has a VCM (dw9714): autofocus. The front is fixed focus. Preview sizes: the first is
 # what a v1 plugin gets; the active array is the sensor's (AF regions).
 case "$SENSOR" in
-    ov5675) W=1920 H=1080 OPTS="--preview 1920x1080,1920x1440 --active 2592x1944" STILL=2560x1920:video ;;
+    ov5675) W=1920 H=1080 OPTS="--preview 1920x1080,1920x1440 --active 2592x1944" STILL=2560x1920:video
+        # any laptop but the 7320, with Intel's own graph: it has 1600x1200 for 4:3, not 1920x1440
+        [ "$CFGDIR" = ipu6 ] || OPTS="--preview 1920x1080,1600x1200 --active 2592x1944" ;;
     ov8856) W=1920 H=1440 OPTS="--af continuous --preview 1920x1440 --active 3280x2464" STILL=3264x2448+448x336:pipe ;;
     # Galaxy Book4 Pro and other Alder/Raptor/Meteor Lake laptops (Intel's public pack): 2 MP fixed focus, 1928x1092 raw;
     # Intel's ov02c10-uf config has one 1920x1080 NV12 output and no still pipe (stills are scaled from the preview).
@@ -171,8 +194,9 @@ esac
 # dessert.cfg CAMERA_INTEL_LOWLIGHT_FRONT / _REAR="ISO_LO,ISO_HI,EXTRA": extra saturation in dim light (feeder
 # --lowlight): none at ISO_LO and below, EXTRA at ISO_HI and above. Intel's tuning fades colour as the gain rises;
 # the front, which gets far less light, looked washed out indoors at night (ISO 688, chroma 3.2 vs 8.5-9 in
-# daylight; HANDOFF 2026-12-01). Default: front 150,800,50, rear none. 0 or off: none.
+# daylight; HANDOFF 2026-12-01). Default: the 7320's front 150,800,50, every other camera none. 0 or off: none.
 case "$SENSOR" in ov5675) LKEY=CAMERA_INTEL_LOWLIGHT_FRONT LDEF=150,800,50 ;; ov02c10) LKEY=CAMERA_INTEL_LOWLIGHT_FRONT LDEF= ;; *) LKEY=CAMERA_INTEL_LOWLIGHT_REAR LDEF= ;; esac
+[ "$SENSOR" = ov5675 ] && [ "$CFGDIR" != ipu6 ] && LDEF=   # those numbers were measured on the 7320
 LL=$(sed -n "s/^$LKEY=//p" "$CFG" 2>/dev/null | tail -n 1 | tr -d '\r"')
 case "$LL" in
     '') LL=$LDEF ;;

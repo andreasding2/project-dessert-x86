@@ -4,4 +4,5 @@
     <item type="id" name="report_text" />
     <!-- The scrolling part of a screen: Android keeps the place when it makes the window again (an icon pack changes our icon too). -->
     <item type="id" name="screen_scroll" />
+    <item type="id" name="screen_scroll_2" />
 </resources>

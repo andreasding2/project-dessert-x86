@@ -68,7 +68,7 @@ has "kernel driver: ov02c10, bound: no (driver missing" && has "media entity: no
 # 6. The 7320 (Tiger Lake, OVTI5678 front by ov5675, OVTI8856 rear): Intel's public Tiger Lake config has neither.
 reset; pci 0000:00:05.0 9a19 intel-ipu6; sensor OVTI5678 ov5675 front "ov5675 1-0036"; sensor OVTI8856 ov8856 back "ov8856 2-0036"; report
 has "Tiger Lake" && has "Intel config folder ipu6" && ok "Tiger Lake: ipu6" || bad "tgl: $(cat "$T/out")"
-has "Intel tuning: none for ov5675 on ipu6 (Intel has it for: ipu6epmtl)" && has "Intel tuning: none for ov8856 on ipu6 (Intel has it for: ipu6ep)" \
+has "Intel tuning: none for ov5675 on ipu6 (Intel has it for: ipu6ep ipu6epmtl)" && has "Intel tuning: none for ov8856 on ipu6 (Intel has it for: ipu6ep)" \
   && ok "7320: no public Tiger Lake tuning, names the platforms that have it" || bad "7320: $(cat "$T/out")"
 has "coverage: Intel tuning for 0 of 2 sensor(s) on ipu6" && ! has availableSensors && ok "7320: 0 of 2, no availableSensors line" || bad "7320 cov: $(cat "$T/out")"
 

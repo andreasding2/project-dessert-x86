@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dessert Toolbox's own drawing. Tinted in code. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M12,20l-3,-3.6a4.7,4.7 0 0 1 6,0zM7.1,14.1L5.2,11.8a10.6,10.6 0 0 1 13.6,0l-1.9,2.3a7.6,7.6 0 0 0 -9.8,0zM3.3,9.5L1.4,7.2a16.6,16.6 0 0 1 21.2,0l-1.9,2.3a13.6,13.6 0 0 0 -17.4,0z" />
+</vector>

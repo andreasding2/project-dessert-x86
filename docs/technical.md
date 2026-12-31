@@ -47,7 +47,7 @@ What works for users is in the README's [table](../README.md#-what-works). This 
 | Night Light | Tinted while drawing, as the kernel ignores the display's own way. `NIGHTLIGHT_FIX`, after [gbos86-nightlight-fix](https://github.com/VigneshVijayK/gbos86-nightlight-fix) |
 | Sound | Intel HDA and SOF/SoundWire, AMD ACP. `hook.sh` writes Google's sound configuration for the card that is there |
 | Wi-Fi, Bluetooth | Linux drivers and firmware: Intel, Realtek, MediaTek, Qualcomm, Broadcom, Marvell |
-| Cameras | USB webcams as they are. Latitude 7320: Intel's camera program with the tuning from its Windows drivers (`tools/ipu6hal/`, not shared). Others with an IPU6: `camera.txt` in the logs names the sensors |
+| Cameras | USB webcams as they are. Latitude 7320: Intel's camera program with the tuning from its Windows drivers (`tools/ipu6hal/`, not shared). Others with an IPU6: Intel's public camera pack for the sensors in `SUPPORTED` of `usb/installer/bin/ipu6-intel-camera.sh` (OV02C10, OV5675), `camera.txt` in the logs names the rest |
 | Motion sensors | `sensors/`; rotation follows them on convertibles and tablets |
 | Fingerprint | `fingerprint/`: Goodix, Synaptics/Validity, FocalTech, ChromeOS readers, and Broadcom ControlVault 3 (`0a5c:5843`, works on one Latitude 5420). `FINGERPRINT=0` switches it off |
 | Screen lock | `gatekeeper/` checks PIN and password in software |
@@ -317,7 +317,7 @@ Every kernel build starts from Google's unchanged source and applies `kernel/pat
 signed if the key for Secure Boot is on the computer.
 
 Tests: `tools/run_tests.sh` runs those that need nothing special. In virtual computers: `kernel/isa_emu_test/run_isa_qemu.py` (the instructions),
-`run_installer_*.py` (the installer), `tools/qemu_boot_test.py` (the whole system up to the desktop) and `tools/qemu_selinux_test.py` (the same with SELinux blocking).
+`run_installer_*.py` (the installer), `tools/qemu_boot_test.py` (the whole system up to the desktop) and `tools/qemu_selinux_test.py` (the same with SELinux blocking). `tools/qemu_bt_sleep_test.py` does Bluetooth after deep sleep, with a pretend chip (`tools/bt_sim/`).
 
 ## Updating Googlebook OS
 

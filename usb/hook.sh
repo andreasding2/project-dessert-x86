@@ -771,23 +771,29 @@ dessert_hwc() { # HWC3-SERVICE
 # The cost: a screenshot or recording can then show that page. Other protected windows stay protected.
 dessert_login_on_monitor() { # APK
   DESSERT_LOGIN_RC=
-  [ "${LOGIN_ON_MONITOR:-1}" = 0 ] && { log "hook: LOGIN_ON_MONITOR=0: the PIN page stays black on monitors without copy protection"; return 0; }
-  _lp=$G/patched/sysui-login.patch; _lt=${DESSERT_LOGIN_TMP:-/tmp}/dessert_sysui.apk
-  [ -f "$_lp" ] && [ -f "$1" ] || { log "hook: LOGIN_ON_MONITOR: the patch or SystemUI is missing: PIN page NOT patched"; return 1; }
+  # Apply exactly one verified patch to the original APK, even when both options are on.
+  _variant=login
+  if [ "${ROUND_MAXIMIZED:-0}" = 1 ] && [ "${WINDOW_CORNERS:-1}" != 0 ]; then
+    if [ "${LOGIN_ON_MONITOR:-1}" = 0 ]; then _variant=corners; else _variant=login-corners; fi
+  elif [ "${LOGIN_ON_MONITOR:-1}" = 0 ]; then
+    return 0
+  fi
+  _lp=$G/patched/sysui-$_variant.patch; _lt=${DESSERT_LOGIN_TMP:-/tmp}/dessert_sysui.apk
+  [ -f "$_lp" ] && [ -f "$1" ] || { log "hook: SystemUI $_variant: the patch or SystemUI is missing: NOT patched"; return 1; }
   if [ "$(sha256sum "$1" | cut -d' ' -f1)" != "$(sed -n 's/^orig //p' "$_lp")" ]; then
-    log "hook: LOGIN_ON_MONITOR: PIN page NOT patched (unexpected SystemUI, new Google build?)"; return 1
+    log "hook: SystemUI $_variant: NOT patched (unexpected SystemUI, new Google build?)"; return 1
   fi
   cp "$1" "$_lt" && chmod 644 "$_lt" && sed -n 's/^at //p' "$_lp" | while read -r _lo _lb; do
     printf "$_lb" | dd of="$_lt" bs=1 seek="$_lo" conv=notrunc 2>/dev/null || break
   done
   if [ "$(sha256sum "$_lt" 2>/dev/null | cut -d' ' -f1)" != "$(sed -n 's/^new //p' "$_lp")" ]; then
-    rm -f "$_lt"; log "hook: LOGIN_ON_MONITOR: patching SystemUI FAILED, Google's kept: PIN page NOT patched"; return 1
+    rm -f "$_lt"; log "hook: SystemUI $_variant: patching SystemUI FAILED, Google's kept: NOT patched"; return 1
   fi
   touch -r "$1" "$_lt"   # Google's date: with a new one Android would take it for another version at every start
-  ${DESSERT_MOUNT:-mount} --bind "$_lt" "$1" || { rm -f "$_lt"; log "hook: LOGIN_ON_MONITOR: SystemUI bind FAILED: PIN page NOT patched"; return 1; }
+  ${DESSERT_MOUNT:-mount} --bind "$_lt" "$1" || { rm -f "$_lt"; log "hook: SystemUI $_variant: SystemUI bind FAILED: NOT patched"; return 1; }
   # the copy has no SELinux label, and apps may read only files with SystemUI's
   DESSERT_LOGIN_RC="    restorecon ${1#${NEWROOT:-/new}}"
-  log "hook: LOGIN_ON_MONITOR: the PIN page also shows on monitors without copy protection (SystemUI patched)"
+  log "hook: SystemUI $_variant: SystemUI patched"
 }
 
 # App Cast (phone app streaming) attestation capture, default off. APPCAST_DEBUG=1 in dessert.cfg starts
@@ -1827,6 +1833,39 @@ dessert_icons_rc() {
 }
 # --- end icons service ---
 
+# --- Pixel Slate keyboard and sleep ---
+# Match the product name reported by the Slate, even on firmware with a different board name.
+dessert_pixel_slate() {
+  [ "$(dessert_dmi sys_vendor)" = Google ] && [ "$(dessert_dmi product_name)" = Nocturne ]
+}
+
+# Use the Android key names from this release's Generic.kl. Keep F-keys with no equivalent.
+dessert_slate_layout() {
+  awk '
+    BEGIN { split("158 173 372 120 224 225 164 113 114 115", key, " ") }
+    { line[NR] = $0 }
+    $1 == "key" && $2 ~ /^[0-9]+$/ {
+      name[$2] = $3
+      if ($2 >= 59 && $2 <= 68) pos[NR] = $2
+    }
+    END {
+      for (i=1; i<=NR; i++) {
+        k=pos[i]
+        if (k && name[key[k-58]] != "") print "key " k " " name[key[k-58]]
+        else print line[i]
+      }
+    }' "$1"
+}
+
+# Both deep and s2idle have failed to resume. Automatic keeps the display and lid controls usable.
+dessert_slate_sleep_rc() {
+  case "$1" in
+    light|1) echo "    write /sys/module/printk/parameters/console_suspend Y" ;;
+    *) echo "    write /sys/power/wake_lock dessert-slate-nosuspend" ;;
+  esac
+}
+# --- end Pixel Slate keyboard and sleep ---
+
 # --- Android's side: the volume at /postinstall and our services (dessert.rc) ---
 # init's copy builtin refuses a source file that is group- or world-writable ("Skipping insecure file"), which every file on the
 # FAT DESSERT partition is: until 2026-12-21 no touchpad IDC, Surface IDC or keyboard-wake layout was ever installed (reports
@@ -2078,6 +2117,25 @@ $(dessert_init_write_rc $L/AT_Translated_Set_2_keyboard.kl /data/system/devices/
   fi
   if [ "${KEYBOARD_WAKE:-auto}" = 0 ] || [ -z "$KLRC" ]; then
     KLRC="    rm /data/system/devices/keylayout/AT_Translated_Set_2_keyboard.kl"
+  fi
+  SLATE_SLEEP_RC=
+  if dessert_pixel_slate; then
+    SLATE_SLEEP_RC=$(dessert_slate_sleep_rc "${DEEP_SLEEP:-0}")
+    _kl=Vendor_18d1_Product_5030.kl
+    _dest=/data/system/devices/keylayout/$_kl
+    if [ "${FN_KEYS:-1}" != 0 ] && dessert_slate_layout /new/system/usr/keylayout/Generic.kl > "$L/$_kl" && [ -s "$L/$_kl" ]; then
+      KLRC="$KLRC
+    mkdir /data/system 0775 system system
+    mkdir /data/system/devices 0775 system system
+    mkdir /data/system/devices/keylayout 0775 system system
+$(dessert_init_write_rc "$L/$_kl" "$_dest")
+    chown system system $_dest
+    chmod 0644 $_dest"
+    else
+      # A layout from an earlier boot would otherwise survive turning off Extra Fn keys.
+      KLRC="$KLRC
+    rm $_dest"
+    fi
   fi
   dessert_idc() { # FILE VVVV PPPP WHAT
     IDCRC="$IDCRC
@@ -2461,6 +2519,7 @@ on post-fs-data
     exec u:r:shell:s0 root root -- /system/bin/sh -c "/postinstall/dessert/installer/bin/dessert-pctool console > /dev/kmsg 2>&1"
 $IDCRC
 $KLRC
+$SLATE_SLEEP_RC
 on boot
     setprop persist.zygote.zygote_next.start_on_boot false
     start dessert_nativezygote
@@ -3678,6 +3737,11 @@ fi
 # in dessert/audio: dessert-hda-pch fits the usual Intel card, id PCH; for others gen_config.sh writes a set from what the card has.
 dessert_audio_card() { # the line of /proc/asound/cards of the built-in sound. ASOUND= is for tests.
   _as=${ASOUND:-/proc/asound}
+  # AVS exposes the Slate's microphone, speakers and HDMI as three separate cards.
+  if dessert_pixel_slate; then
+    _speaker=$(grep -i '^[ ]*[0-9][0-9]* .*max98373' "$_as/cards" 2>/dev/null | head -n 1)
+    if [ -n "$_speaker" ]; then echo "$_speaker"; return 0; fi
+  fi
   # Graphics cards bring sound cards for their monitors, often as the first one. A card with a codec that is not for HDMI or DisplayPort is
   # the right one. Newer kinds (SOF, SoundWire) have no codec files: then go by the names.
   for _ac in "$_as"/card[0-9]*; do
@@ -3781,9 +3845,11 @@ else
       log "hook: audio gen_config.sh failed (${AMSG:-no output}): the usual settings under this card's name"
       _aplain; sed -i "s/HDA Intel PCH/$CNAME/g; s/PCH/$CID/g" $_aw/$AC/*.xml
     fi
-    # SoundWire cards all have the same id, and not all say which device is what: laptops with a list of their own.
+    # Laptops whose card names alone do not identify the routing.
     _al=
-    if [ "$CID" = sofsoundwire ]; then
+    if dessert_pixel_slate && echo "$CNAME" | grep -qi max98373; then
+      _al=pixel_slate
+    elif [ "$CID" = sofsoundwire ]; then
       if grep -qi 'Surface Laptop.*7th Edition' /sys/class/dmi/id/product_name; then _al=surface_laptop_7
       elif grep -qi 'Latitude 7320 Detachable' /sys/class/dmi/id/product_name; then _al=latitude_7320; fi
     fi 2>/dev/null

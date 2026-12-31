@@ -18,6 +18,14 @@ card='function put(text, old, new,   at, done) {
   { print put(put($0, "HDA Intel PCH", ENVIRON["NAME"]), "PCH", ENVIRON["ID"]) }'
 
 FIELDS=$(sed '/^#/d; /^\[/,$d' "$LIST" | awk "$card")
+# A separate display audio card can be absent. Drop its routes when the profile specifies one but ALSA did not find it.
+HDMI_CARD=$(sed -n 's/^HDMI1.PlaybackPCM=hw:\([a-zA-Z0-9_]*\),.*/\1/p' "$LIST")
+if [ -n "$HDMI_CARD" ] && [ "$HDMI_CARD" != PCH ] && ! grep -Fq "[$HDMI_CARD " "${ASOUND:-/proc/asound}/cards"; then
+  FIELDS="$FIELDS
+HDMI1=
+HDMI2=
+HDMI3="
+fi
 export FIELDS
 awk "$card" "$TEMPLATE/audio_config.xml" | awk -f "$HERE/fields.awk" > "$FOLDER/audio_config.xml.new"
 
@@ -27,7 +35,9 @@ awk '
   /^\[.*\]$/ { path = substr($0, 2, length($0) - 2); next }
   path { at = index($0, "="); controls[path] = controls[path] "\t\t<ctl name=\"" substr($0, 1, at - 1) "\" value=\"" substr($0, at + 1) "\" />\n" }
   END {
-    print "<mixer>"
+    # A [Boot] section programs amplifier defaults before the output paths are used.
+    if ("Boot" in controls) printf "<mixer enum_mixer_numeric_fallback=\"true\">\n%s", controls["Boot"]
+    else print "<mixer>"
     n = split("Speaker Headphone Mic InternalMic HDMI1 HDMI2 HDMI3", name)
     for (i = 1; i <= n; i++) printf "\t<path name=\"%s\">\n%s\t</path>\n", name[i], controls[name[i]]
     print "</mixer>"

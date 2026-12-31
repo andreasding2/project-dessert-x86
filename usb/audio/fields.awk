@@ -15,5 +15,10 @@ section && (section "." tag) in value {
   gsub(/&/, "\\&amp;", text); gsub(/</, "\\&lt;", text)
   $0 = before text after
 }
+# The PCH template omits the optional speaker latency. Emit it only when a profile specifies it.
+tag == "DSPLatency" && section == "Speaker" { latency = 1 }
+tag == "/Speaker" && !latency && ("Speaker.DSPLatency" in value) && !(section in value) {
+  print "\t\t\t<DSPLatency>" value["Speaker.DSPLatency"] "</DSPLatency>"
+}
 !(section in value) { print }
 tag == "/" section { section = "" }

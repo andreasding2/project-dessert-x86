@@ -5,15 +5,19 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
+import org.dessert86.icons.Preview;
 import org.dessert86.updater.ui.M3;
 import org.dessert86.updater.ui.M3Theme;
 
@@ -26,6 +30,9 @@ import java.util.TreeMap;
 final class IconPacks {
     private static final String[] MARKS = {"org.adw.launcher.THEMES", "com.gau.go.launcherex.theme", "com.novalauncher.THEME", "com.anddoes.launcher.THEME"};
 
+    private static final int PREVIEW = 6;
+    private static final String UNREADABLE = "This pack's pictures cannot be read.";
+
     /** Android redraws this screen while icons change (our own icon is one of them): what runs and what it said outlives the activity. */
     private static boolean running;
     private static String said;
@@ -33,21 +40,33 @@ final class IconPacks {
     private static IconPacks shown;
 
     private final Activity a;
-    private final LinearLayout card;
+    final LinearLayout card;
     private final Spinner list;
     private final Button use;
     private final TextView msg;
+    private final LinearLayout preview;
+    private int previewNo;
     private final List<String> names = new ArrayList<>(), pkgs = new ArrayList<>();
 
-    static View card(Activity a) { return new IconPacks(a).card; }
+    static View card(Activity a) { return new IconPacks(a, false).card; }
 
-    private IconPacks(Activity a) {
+    /** The same as a card of the dashboard. */
+    static IconPacks dashboard(Activity a) { return new IconPacks(a, true); }
+
+    /** Whether p is the card that shows the results (the newest one). */
+    static boolean isShown(IconPacks p) { return p == shown; }
+
+    private IconPacks(Activity a, boolean dash) {
         this.a = a;
-        card = M3.card(a, 24);
-        card.addView(M3.eyebrow(a, "Icons"));
-        TextView title = M3.titleLarge(a, "Icon pack");
-        title.setPadding(0, M3.dp(a, 4), 0, M3.dp(a, 8));
-        card.addView(title);
+        if (dash) {
+            card = M3.card(a, M3Theme.AMBER, R.drawable.ic_palette, "Icons", "Icon pack");
+        } else {
+            card = M3.card(a, 24);
+            card.addView(M3.eyebrow(a, "Icons"));
+            TextView title = M3.titleLarge(a, "Icon pack");
+            title.setPadding(0, M3.dp(a, 4), 0, M3.dp(a, 8));
+            card.addView(title);
+        }
         TextView intro = M3.body(a, "Install an icon pack from the Play Store, then choose it here. Apps the pack does not know keep their own icon.");
         intro.setPadding(0, 0, 0, M3.dp(a, 12));
         card.addView(intro);
@@ -64,6 +83,20 @@ final class IconPacks {
         list.setContentDescription("Icon pack");
         card.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, M3.dp(a, 56)));
 
+        preview = new LinearLayout(a);
+        preview.setPadding(0, M3.dp(a, 12), 0, 0);
+        preview.setFocusable(true);   // one thing for TalkBack: "Preview of ..."
+        for (int i = 0; i < PREVIEW; i++) {
+            ImageView v = new ImageView(a);
+            v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            preview.addView(v, new LinearLayout.LayoutParams(0, M3.dp(a, 44), 1f));
+        }
+        card.addView(preview);
+        list.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int i, long id) { showPreview(i); }
+            @Override public void onNothingSelected(AdapterView<?> p) { }
+        });
+
         ViewGroup row = M3.buttonRow(a);
         row.setPadding(0, M3.dp(a, 12), 0, 0);
         use = M3.filledButton(a, "Use these icons", v -> apply());
@@ -77,6 +110,34 @@ final class IconPacks {
         shown = this;
         refresh();
         if (!running) readCurrent();
+    }
+
+    /** Some of this laptop's apps with the icons that choice i gives them; nothing is changed yet. */
+    private void showPreview(int i) {
+        final int no = ++previewNo, size = M3.dp(a, 44);
+        final String pkg = pkgs.get(i), name = names.get(i);
+        new Thread(() -> {
+            List<Bitmap> got = null;
+            try {
+                got = Preview.of(a, pkg.equals("none") ? null : pkg, PREVIEW, size);
+            } catch (Exception | OutOfMemoryError e) {
+                android.util.Log.w("IconPacks", "no preview of " + pkg, e);
+            }
+            final List<Bitmap> icons = got;
+            a.runOnUiThread(() -> {
+                if (no != previewNo) return;   // another one was chosen meanwhile
+                preview.setVisibility(icons == null || icons.isEmpty() ? View.GONE : View.VISIBLE);
+                if (icons == null) { say(UNREADABLE, false, false); return; }
+                if (UNREADABLE.contentEquals(msg.getText())) msg.setText("");
+                preview.setContentDescription("Preview of " + name);
+                for (int k = 0; k < PREVIEW; k++) {
+                    ImageView v = (ImageView) preview.getChildAt(k);
+                    v.setImageBitmap(k < icons.size() ? icons.get(k) : null);
+                    v.setAlpha(0f);
+                    v.animate().alpha(1f).setStartDelay(k * 30L).setDuration(200);
+                }
+            });
+        }, "icons-preview").start();
     }
 
     /** Label -> package. */

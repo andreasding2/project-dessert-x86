@@ -74,6 +74,29 @@ public final class SysInfo {
         return found.replace("(R)", "").replace("(TM)", "").replace("(tm)", "").replaceAll("\\s+", " ").trim();
     }
 
+    /**
+     * The graphics chip from OpenGL's renderer name: without the driver's words around it ("ANGLE (...)", "Mesa", the list of versions AMD's
+     * driver adds). null if there is none.
+     */
+    public static String gpuName(String renderer) {
+        if (renderer == null || renderer.trim().isEmpty()) return null;
+        String s = renderer.trim();
+        java.util.regex.Matcher v = java.util.regex.Pattern.compile("Vulkan [0-9.]+ \\((.+) \\(0x[0-9A-Fa-f]+\\)\\)").matcher(s);
+        if (v.find()) s = v.group(1);
+        else if (s.startsWith("ANGLE (")) {
+            String[] p = s.substring(7).split(", ");
+            if (p.length > 1) s = p[1];
+        }
+        s = s.replace("(R)", "").replace("(TM)", "").replaceAll("^Mesa ", "").replaceAll(" \\([^()]*,[^()]*\\)", "");
+        return s.replaceAll("\\s+", " ").trim();
+    }
+
+    /** The first line of a small file's text. */
+    public static String firstLine(String s) {
+        int nl = s.indexOf('\n');
+        return (nl >= 0 ? s.substring(0, nl) : s).trim();
+    }
+
     /** Uptime as "3 d 4 h", "4 h 12 min" or "12 min". */
     public static String duration(long millis) {
         long min = Math.max(0, millis / 60000), h = min / 60, d = h / 24;
@@ -92,5 +115,17 @@ public final class SysInfo {
     public static int percent(long part, long total) {
         if (total <= 0) return 0;
         return (int) Math.max(0, Math.min(100, Math.round(part * 100.0 / total)));
+    }
+
+    /** Secure Boot from the kernel's boot data (/sys/kernel/boot_params/data, "secure_boot" at 0x1ec: 2 off, 3 on), or null. */
+    public static Boolean secureBoot(byte[] params, int size) {
+        int v = size > 0x1ec ? params[0x1ec] : 0;
+        return v == 3 ? Boolean.TRUE : v == 2 ? Boolean.FALSE : null;
+    }
+
+    /** The power that goes in or out of the battery (µA, mV), "" when the numbers make no sense for a laptop. */
+    public static String watts(int microAmps, int milliVolts) {
+        double w = microAmps == Integer.MIN_VALUE ? 0 : Math.abs((double) microAmps) * milliVolts / 1e9;
+        return w < 0.5 || w > 250 || milliVolts <= 0 ? "" : String.format(java.util.Locale.ROOT, w < 10 ? "%.1f W" : "%.0f W", w);
     }
 }

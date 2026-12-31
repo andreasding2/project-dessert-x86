@@ -127,7 +127,7 @@ on others). Choose the USB stick (UEFI). The Project Dessert menu offers:
 
 ### Updating
 
-- **On the laptop:** open **Dessert Toolbox** (System update). It checks GitHub for Project Dessert updates and new Google
+- **On the laptop:** open **Dessert Toolbox** and swipe to **Updates**. It checks GitHub for Project Dessert updates and new Google
   builds, downloads them and installs them at the next start. It can also install an update folder copied to the laptop.
 - **From the stick:** boot it, choose **2**, then **1 (Update)**. Apps and data are kept, and the logs of the last boots are
   copied to the stick.
@@ -154,7 +154,7 @@ on others). Choose the USB stick (UEFI). The Project Dessert menu offers:
 | ✅ | Side volume buttons on tablets | HP Elite x2 1012 G2, Latitude 7320 Detachable |
 | ✅ | Dual boot with Windows | rEFInd startup menu with the Project Dessert theme and touch |
 | 🟡 | Secure Boot | Shim signed by Microsoft plus a Project Dessert key you enrol once (kernel #88+). Works on the maintainer's laptop. Key file on the stick: `EFI/BOOT/DESSERT_MOK.cer` ([steps](docs/secure-boot.md)) |
-| ✅ | Updates from the laptop | Dessert Toolbox (System update), signed, rolled back automatically if a new version does not start |
+| ✅ | Updates from the laptop | Dessert Toolbox > Updates, signed, rolled back automatically if a new version does not start |
 | ✅ | Screen-lock password and fingerprint | Fingerprint: the Goodix reader of the Latitude 7320 Detachable |
 | 🟡 | More fingerprint readers | Goodix 27c6:6f94 and 27c6:533c, 28 more Goodix models of the same family (633c in the XPS 13 9350; not tried on one yet), FocalTech 2808:a99a and 2808:6553 (Galaxy Book4), Synaptics Prometheus 06cb:00c4, Validity 138a:0097 family (ThinkPad T470/T480 era) and HP's 138a:0092 (saves a finger on an Elite x2 1012 G2; unlocking not confirmed yet), Broadcom ControlVault 3 0a5c:5843 (Latitude 5420: stores fingers and unlocks, one report so far) |
 | ✅ | Front and rear cameras | Latitude 7320 Detachable, through Intel's camera HAL. USB webcams everywhere, the laptop's own one as front camera |

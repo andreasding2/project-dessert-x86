@@ -11,6 +11,7 @@
 #   kernel's suspend statistics. Screen on again: how long it was off and how many kernel suspends happened, and how
 #   long the SoC was in S0ix meanwhile (ACPI LPIT system residency; pmc_core's SLP_S0 residency). Suspended without S0ix
 #   time = something kept the SoC out of its deepest state: then pmc_core's per-IP substate requirements are recorded.
+#   Three or more suspends = something woke it: the apps with the most alarms (dumpsys alarm) are listed.
 # Android's shell is mksh: no "|" inside ${...} patterns here.
 
 SD_OUT=${1:-/postinstall/dessert/logs/sleep.txt}
@@ -104,6 +105,10 @@ while :; do
   elif [ "$sd_w" = Awake ] && [ "$sd_state" != Awake ]; then
     sd_n=$(( $(sd_suspends) - sd_s0 ))
     sd_log "screen on after $((sd_t - sd_off)) s off; kernel suspends meanwhile: $sd_n"
+    if [ "$sd_n" -ge 3 ]; then
+      sd_log "woken again and again; the apps with the most alarms since the start:"
+      dumpsys -t 10 alarm 2>/dev/null | sed -n '/Top Alarms:/,/^ *$/p' | head -n 24 >> "$SD_OUT"
+    fi
     set -- ${sd_r0:-- -} $(sd_s0ix)
     sd_lpit=$(sd_delta_ms "$1" "$3"); sd_slp=$(sd_delta_ms "$2" "$4")
     sd_log "S0ix meanwhile: LPIT system residency $sd_lpit, pmc_core SLP_S0 $sd_slp"

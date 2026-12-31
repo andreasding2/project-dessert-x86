@@ -20,11 +20,11 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import org.dessert86.updater.core.Feed;
-import org.dessert86.updater.core.SysInfo;
 import org.dessert86.updater.core.Util;
-import org.dessert86.updater.ui.Charts;
 import org.dessert86.updater.ui.M3;
 import org.dessert86.updater.ui.M3Theme;
+import org.dessert86.updater.ui.FloatingBar;
+import org.dessert86.updater.ui.Pager;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private long finishingSince;
     /** Whether this screen was drawn with the system colors (M3Theme.systemColors), to redraw it when the setting changes. */
     private boolean systemColorsShown;
+    private int columnsShown;
     private Button checkButton, installButton, stopButton, rebootButton;
     private Button auditButton, deepButton, pickButton, stageFolderButton, cancelButton;
     private ProgressBar bar, reportBar;
@@ -68,15 +69,15 @@ public class MainActivity extends Activity {
     private static volatile Updater.Direct direct;
     private TextView googleDirectView;
     private Button googleDirectButton;
-    private boolean visible;
+    private boolean visible, resumed;
     private boolean wasRunning;
 
-    // PC info, memory and storage cards
-    private TextView pcModel, pcCpu, pcMemory, pcDisplay, pcAndroid, pcKernel, pcUptime, ramSummary, swapText, dataText, sysText;
-    private Charts.Ring ramRing;
-    private Charts.Legend ramUsed, ramFree, ramTotal;
-    private Charts.Bar swapBar, dataBar, sysBar;
-    private LinearLayout swapBox;
+    // The home's two pages
+    private static final int DASHBOARD = 0, UPDATES = 1;
+    private static final String PAGE = "page";
+    private Dashboard dash;
+    private Pager pager;
+    private FloatingBar pageBar;
     private long statsAt;
 
     @Override
@@ -85,21 +86,22 @@ public class MainActivity extends Activity {
         systemColorsShown = M3Theme.systemColors(this);
         M3Theme.applyWindowTheme(this);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(0, M3.dp(this, 8), 0, M3.dp(this, 24));
+        // Two pages (docs/superpowers/specs/2026-12-30-toolbox-dashboard-design.md): home = the laptop at a glance, root = everything about updates
+        LinearLayout home = page(), root = page();
+        int first = saved != null ? saved.getInt(PAGE, DASHBOARD) : pageFor(getIntent());
 
         // ---------------------------------------------------------------- Top app bar (fixed, M3.screen), then the banner
-        View appBar = M3.topAppBar(this, "System update", 0, null, null,
+        View appBar = M3.topAppBar(this, "Dessert Toolbox", 0, null, null,
                 M3.iconButton(this, R.drawable.ic_settings, "Settings", v -> startActivity(new Intent(this, SettingsActivity.class))));
 
         boolean wide = M3.wide(this);
-        // dessert_header.jpg (1344x756, 16:9) is shown whole: a cropped strip cut the desserts along its top and bottom edges.
-        // Its edges are a plain cream (#FAF9F4), which fills the sides when the column is wider than the picture at that height.
-        ImageView banner = M3.bannerWhole(this, R.drawable.dessert_header, 0xFFFAF9F4, 20, wide ? 300 : 240);
+        columnsShown = M3.columns(this);
+        // Pictures by tools/ToolboxBanner.java, never cropped: a strip on a wide window, else dessert_header (16:9). The dark theme has its
+        // own (drawable-night-nodpi). The fill is the pictures' background, for the sides of a column wider than the picture.
+        ImageView banner = M3.bannerWhole(this, wide ? R.drawable.dessert_strip : R.drawable.dessert_header, M3Theme.isDark(this) ? 0xFF141412 : 0xFFFAF9F4, 20, wide ? 140 : 240);
         LinearLayout.LayoutParams banLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         banLp.bottomMargin = M3.dp(this, 16);
-        root.addView(banner, banLp);
+        home.addView(banner, banLp);
 
         // ---------------------------------------------------------------- Card: may we send error reports? (once, until answered)
         if (Prefs.autoReports(this) == null && !BuildInfo.DEFAULT_REPORT_URL.isEmpty()) {
@@ -132,7 +134,7 @@ public class MainActivity extends Activity {
             askCard.addView(askActions);
             LinearLayout.LayoutParams aslp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             aslp.bottomMargin = M3.dp(this, 16);
-            root.addView(askCard, aslp);
+            home.addView(askCard, aslp);
         }
 
         // ---------------------------------------------------------------- Hero Card: Updates
@@ -398,36 +400,22 @@ public class MainActivity extends Activity {
         cancelRow.addView(cancelButton);
         actionCard.addView(cancelRow);
 
-        LinearLayout pcCard = pcInfoCard(), ramCard = ramCard(), diskCard = diskCard();
+        dash = new Dashboard(this);
+        home.addView(dash.view);
 
         // ---------------------------------------------------------------- Layout: two columns on a laptop/tablet screen, one on a narrow window
-        // This PC, RAM and Disk on top (the maintainer's choice, 2026-12-12): a row of three on a laptop, first on a narrow window.
         if (wide) {
-            LinearLayout stats = new LinearLayout(this);
-            stats.setOrientation(LinearLayout.HORIZONTAL);
-            stats.setBaselineAligned(false);
-            View[] top = {pcCard, ramCard, diskCard};
-            for (int k = 0; k < top.length; k++) {
-                // MATCH_PARENT height in a wrap-content row: LinearLayout gives all three the tallest card's height
-                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.0f);
-                if (k < top.length - 1) slp.setMarginEnd(M3.dp(this, 24));   // the same gutter as the two columns below
-                stats.addView(top[k], slp);
-            }
-            LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            stlp.bottomMargin = M3.dp(this, 16);
-            root.addView(stats, stlp);
-
             LinearLayout cols = new LinearLayout(this);
             cols.setOrientation(LinearLayout.HORIZONTAL);
             cols.setBaselineAligned(false);
-            LinearLayout left = column(deviceCard, googleCard, actionCard, reportCard), right = column(updateCard, localCard);
+            LinearLayout left = column(updateCard, googleCard, reportCard), right = column(deviceCard, actionCard, localCard);
             LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
             llp.setMarginEnd(M3.dp(this, 24));
             cols.addView(left, llp);
             cols.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
             root.addView(cols);
         } else {
-            for (View card : new View[] {pcCard, ramCard, diskCard, deviceCard, googleCard, actionCard, updateCard, localCard, reportCard}) {
+            for (View card : new View[] {updateCard, actionCard, googleCard, deviceCard, localCard, reportCard}) {
                 root.addView(card);
                 addMarginBottom(card, 16);
             }
@@ -435,7 +423,9 @@ public class MainActivity extends Activity {
         }
 
         // Content up to 1440dp wide on a laptop (two columns), 840dp on a medium window
-        setContentView(M3.screen(this, appBar, root, wide ? 1440 : (M3.medium(this) ? 840 : 600)));
+        pager = new Pager(this, first, p -> pageBar.select(p));
+        pageBar = new FloatingBar(this, pager, new String[] {"Dashboard", "Updates"}, new int[] {R.drawable.ic_dashboard, R.drawable.ic_updates});
+        setContentView(M3.pagedScreen(this, appBar, pageBar, pager, wide ? 1440 : (M3.medium(this) ? 840 : 600), home, root));
 
         Notifier.channels(this);
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -443,6 +433,32 @@ public class MainActivity extends Activity {
         CheckJob.schedule(this, false);
         Notifier.cancelAvailable(this);
         refresh(false);
+        ui.postDelayed(dash::load, 300);
+    }
+
+    private LinearLayout page() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(0, M3.dp(this, 16), 0, M3.dp(this, 24));
+        return l;
+    }
+
+    /** The launcher icon (the alias) opens the dashboard; a notification and Android's Settings > Software update name this activity: updates. */
+    private int pageFor(Intent i) {
+        return i != null && i.getComponent() != null && MainActivity.class.getName().equals(i.getComponent().getClassName()) ? UPDATES : DASHBOARD;
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        pager.go(pageFor(i));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt(PAGE, pager.page());
     }
 
     private LinearLayout column(View... cards) {
@@ -470,6 +486,8 @@ public class MainActivity extends Activity {
         if (M3Theme.systemColors(this) != systemColorsShown) { recreate(); return; }
         visible = true;
         showGoogleWatch();   // the switch may have changed in Settings
+        if (resumed) dash.resume();   // Settings has an icon card too
+        resumed = true;
         tick();
     }
 
@@ -482,6 +500,7 @@ public class MainActivity extends Activity {
     /** Twice a second while visible: the download service's progress and the buttons. */
     private void tick() {
         if (!visible) return;
+        if (M3.columns(this) != columnsShown) { recreate(); return; }   // the window crossed the width for more columns, and Android did not say so
         boolean run = UpdateService.State.running;
         showReport();
         boolean busy = this.busy || ReportJob.running;
@@ -519,219 +538,15 @@ public class MainActivity extends Activity {
             }
         }
 
-        if (System.currentTimeMillis() - statsAt >= 2000) updateStats();
+        pageBar.dot(UPDATES, waiting ? "restart to finish the update" : direct != null
+                || (decision != null && decision.kind == Updater.Kind.AVAILABLE) ? "an update is ready" : null);
+        if (pager.page() == DASHBOARD && System.currentTimeMillis() - statsAt >= 2000) {
+            statsAt = System.currentTimeMillis();
+            dash.update();
+        }
         if (UpdateService.State.done && run != wasRunning) refresh(false);
         wasRunning = run;
         ui.postDelayed(this::tick, 500);
-    }
-
-    // -------------------------------------------------------------------------------- PC info, memory and storage
-    /** This PC: model, processor, memory, display, Android, kernel, uptime. Read as an app (no root); no serial numbers. */
-    private LinearLayout pcInfoCard() {
-        LinearLayout card = M3.card(this, 24);
-        card.addView(M3.eyebrow(this, "This PC"));
-        pcModel = M3.titleLarge(this, model());
-        pcModel.setPadding(0, M3.dp(this, 4), 0, M3.dp(this, 8));
-        card.addView(pcModel);
-        pcCpu = infoRow(card, "Processor");
-        pcMemory = infoRow(card, "Memory");
-        pcDisplay = infoRow(card, "Display");
-        pcAndroid = infoRow(card, "Android");
-        pcKernel = infoRow(card, "Kernel");
-        pcUptime = infoRow(card, "Up for");
-
-        String cpu = SysInfo.cpuName(readText("/proc/cpuinfo"));
-        int threads = Runtime.getRuntime().availableProcessors();
-        long maxKhz = Updater.num(readText("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq"));
-        pcCpu.setText((cpu != null ? cpu : "Unknown") + "\n" + threads + " threads" + (maxKhz > 0 ? ", up to " + SysInfo.clock(maxKhz) : ""));
-        pcAndroid.setText(android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + ")");
-        String k = System.getProperty("os.version", "");
-        pcKernel.setText(k.isEmpty() ? "Unknown" : k);
-        android.view.Display d = getDisplay();
-        if (d != null) {
-            android.view.Display.Mode m = d.getMode();
-            pcDisplay.setText(m.getPhysicalWidth() + " × " + m.getPhysicalHeight() + ", " + Math.round(m.getRefreshRate()) + " Hz, "
-                    + getResources().getDisplayMetrics().densityDpi + " dpi");
-        }
-        return card;
-    }
-
-    /** The laptop's maker and model from the firmware (DMI) when the system lets an app read it, else Android's own name. */
-    private static String model() {
-        String vendor = firstLine(readText("/sys/class/dmi/id/sys_vendor")), product = firstLine(readText("/sys/class/dmi/id/product_name"));
-        if (!product.isEmpty()) {
-            if (vendor.toLowerCase(java.util.Locale.ROOT).startsWith("dell")) vendor = "Dell";
-            return (vendor.isEmpty() || product.startsWith(vendor) ? "" : vendor + " ") + product;
-        }
-        String mf = android.os.Build.MANUFACTURER, md = android.os.Build.MODEL;
-        return mf.isEmpty() || md.toLowerCase(java.util.Locale.ROOT).startsWith(mf.toLowerCase(java.util.Locale.ROOT)) ? md
-                : Character.toUpperCase(mf.charAt(0)) + mf.substring(1) + " " + md;
-    }
-
-    /** A label / value line in a card (label 112dp wide, value selectable); returns the value view. */
-    private TextView infoRow(LinearLayout card, String label) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, M3.dp(this, 4), 0, M3.dp(this, 4));
-        TextView l = M3.body(this, label);
-        l.setTextColor(M3Theme.onSurfaceVariant(this));
-        row.addView(l, new LinearLayout.LayoutParams(M3.dp(this, 112), ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView v = M3.body(this, "…");
-        v.setTextIsSelectable(true);
-        row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        card.addView(row);
-        return v;
-    }
-
-    /** RAM: a gauge of the share in use, used / available / total, and the compressed swap (zram) as a bar. Updated every 2 s. */
-    private LinearLayout ramCard() {
-        LinearLayout card = M3.card(this, 24);
-        card.addView(M3.eyebrow(this, "Memory"));
-        TextView t = M3.titleLarge(this, "RAM usage");
-        t.setPadding(0, M3.dp(this, 4), 0, M3.dp(this, 2));
-        card.addView(t);
-        ramSummary = M3.bodySmall(this, "");
-        ramSummary.setPadding(0, 0, 0, M3.dp(this, 16));
-        card.addView(ramSummary);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        ramRing = new Charts.Ring(this, "in use");
-        LinearLayout.LayoutParams rlp = (LinearLayout.LayoutParams) ramRing.getLayoutParams();
-        rlp.setMarginEnd(M3.dp(this, 24));
-        row.addView(ramRing, rlp);
-        LinearLayout legend = new LinearLayout(this);
-        legend.setOrientation(LinearLayout.VERTICAL);
-        ramUsed = new Charts.Legend(this, M3Theme.primary(this), "Used");
-        ramFree = new Charts.Legend(this, M3Theme.secondaryContainer(this), "Available");
-        ramTotal = new Charts.Legend(this, 0, "Total");
-        legend.addView(ramUsed.view);
-        legend.addView(ramFree.view);
-        legend.addView(ramTotal.view);
-        row.addView(legend, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        card.addView(row);
-
-        swapBox = new LinearLayout(this);
-        swapBox.setOrientation(LinearLayout.VERTICAL);
-        swapBox.setPadding(0, M3.dp(this, 16), 0, 0);
-        swapBox.addView(M3.titleSmall(this, "Compressed swap (zram)"));
-        swapText = M3.bodySmall(this, "");
-        swapBar = new Charts.Bar(this);
-        LinearLayout.LayoutParams sblp = (LinearLayout.LayoutParams) swapBar.getLayoutParams();
-        sblp.topMargin = M3.dp(this, 8);
-        swapBox.addView(swapBar, sblp);
-        swapText.setPadding(0, M3.dp(this, 8), 0, 0);
-        swapBox.addView(swapText);
-        swapBox.setVisibility(View.GONE);
-        card.addView(swapBox);
-        return card;
-    }
-
-    /** Storage: the apps-and-data partition as a bar (used of total, free), and DESSERTSYS's free space from the root service. */
-    private LinearLayout diskCard() {
-        LinearLayout card = M3.card(this, 24);
-        card.addView(M3.eyebrow(this, "Storage"));
-        TextView t = M3.titleLarge(this, "Disk usage");
-        t.setPadding(0, M3.dp(this, 4), 0, M3.dp(this, 12));
-        card.addView(t);
-
-        card.addView(M3.titleSmall(this, "Apps and data"));
-        dataText = M3.bodySmall(this, "");
-        dataBar = new Charts.Bar(this);
-        LinearLayout.LayoutParams dblp = (LinearLayout.LayoutParams) dataBar.getLayoutParams();
-        dblp.setMargins(0, M3.dp(this, 8), 0, 0);
-        card.addView(dataBar, dblp);
-        dataText.setPadding(0, M3.dp(this, 8), 0, 0);
-        card.addView(dataText);
-
-        card.addView(M3.divider(this));
-        card.addView(M3.titleSmall(this, "Project Dessert x86 system (DESSERTSYS)"));
-        sysBar = new Charts.Bar(this);
-        LinearLayout.LayoutParams sylp = (LinearLayout.LayoutParams) sysBar.getLayoutParams();
-        sylp.setMargins(0, M3.dp(this, 8), 0, 0);
-        sysBar.setVisibility(View.GONE);   // shown once the root service gives the partition's size
-        card.addView(sysBar, sylp);
-        sysText = M3.bodySmall(this, "Asking the system ...");
-        sysText.setPadding(0, M3.dp(this, 8), 0, 0);
-        card.addView(sysText);
-        return card;
-    }
-
-    /** RAM, swap, the data partition and uptime: cheap reads (a /proc file, statfs), every 2 s while the page shows. */
-    private void updateStats() {
-        statsAt = System.currentTimeMillis();
-        SysInfo.Memory m = SysInfo.memory(readText("/proc/meminfo"));
-        if (m.total > 0) {
-            float f = m.usedFraction();
-            ramRing.setValue(f);
-            ramRing.setContentDescription("Memory " + SysInfo.percent(m.used(), m.total) + "% in use");
-            ramUsed.value.setText(Util.size(m.used()));
-            ramFree.value.setText(Util.size(m.available));
-            ramTotal.value.setText(Util.size(m.total));
-            ramSummary.setText(f >= Charts.HIGH ? "Almost full: close apps you are not using." : Util.size(m.available) + " free for apps");
-            ramSummary.setTextColor(f >= Charts.HIGH ? M3Theme.error(this) : M3Theme.onSurfaceVariant(this));
-            pcMemory.setText(Util.size(m.total) + " usable");
-            if (m.swapTotal > 0) {
-                swapBox.setVisibility(View.VISIBLE);
-                swapBar.setValue(m.swapUsed() / (float) m.swapTotal);
-                swapBar.setContentDescription("Swap " + SysInfo.percent(m.swapUsed(), m.swapTotal) + "% used");
-                swapText.setText(Util.size(m.swapUsed()) + " used of " + Util.size(m.swapTotal));
-            } else {
-                swapBox.setVisibility(View.GONE);
-            }
-        } else {
-            ramSummary.setText("This system does not show its memory to apps.");
-        }
-        try {
-            android.os.StatFs st = new android.os.StatFs(android.os.Environment.getDataDirectory().getPath());
-            long total = st.getTotalBytes(), free = st.getAvailableBytes(), used = Math.max(0, total - free);
-            dataBar.setValue(total > 0 ? used / (float) total : 0f);
-            dataBar.setContentDescription("Apps and data " + SysInfo.percent(used, total) + "% used");
-            dataText.setText(Util.size(used) + " used of " + Util.size(total) + " • " + Util.size(free) + " free");
-        } catch (Exception e) {
-            dataText.setText("Unknown");
-        }
-        pcUptime.setText(SysInfo.duration(android.os.SystemClock.elapsedRealtime()));
-    }
-
-    /**
-     * DESSERTSYS from the root service's answer (Updater.info): a usage bar when it gives the partition's size (total_kb, sysupdate.sh
-     * from 2026-12-12), else the free space alone; the boot logs' share either way.
-     */
-    private void showSystemPartition() {
-        Updater.Info i = info;
-        if (i == null || sysText == null) return;
-        if (i.freeKb < 0) { sysText.setText("Free space unknown."); sysBar.setVisibility(View.GONE); return; }
-        String logs = i.logsKb > 0 ? "\nBoot logs use " + Util.size(i.logsKb * 1024) + ". Updates are copied here before the next start."
-                : "\nUpdates are copied here before the next start.";
-        if (i.totalKb > 0 && i.totalKb >= i.freeKb) {
-            long used = i.totalKb - i.freeKb;
-            sysBar.setVisibility(View.VISIBLE);
-            sysBar.setValue(used / (float) i.totalKb);
-            sysBar.setContentDescription("Project Dessert x86 system " + SysInfo.percent(used, i.totalKb) + "% used");
-            sysText.setText(Util.size(used * 1024) + " used of " + Util.size(i.totalKb * 1024) + " • " + Util.size(i.freeKb * 1024) + " free" + logs);
-        } else {
-            sysBar.setVisibility(View.GONE);
-            sysText.setText(Util.size(i.freeKb * 1024) + " free" + logs);
-        }
-    }
-
-    /** A small text file (at most 64 KB), or "" if it cannot be read. */
-    private static String readText(String path) {
-        try (java.io.FileInputStream in = new java.io.FileInputStream(path)) {
-            byte[] b = new byte[65536];
-            int n = 0, r;
-            while (n < b.length && (r = in.read(b, n, b.length - n)) > 0) n += r;
-            return new String(b, 0, n, StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
-    private static String firstLine(String s) {
-        int nl = s.indexOf('\n');
-        return (nl >= 0 ? s.substring(0, nl) : s).trim();
     }
 
     // -------------------------------------------------------------------------------- The Checks
@@ -807,12 +622,14 @@ public class MainActivity extends Activity {
             } catch (Root.NoService e) {
                 ui.post(() -> {
                     laptopView.setText(e.getMessage());
+                    dash.noSystemPartition("Only on Project Dessert x86 installed on the laptop's disk.");
                     updateStatusTitle.setText("Service unavailable");
                     M3.setBadge(this, updateBadge, "Unavailable", M3.BADGE_ERROR);
                 });
             } catch (Exception e) {
                 ui.post(() -> {
                     laptopView.setText("Failed: " + e.getMessage());
+                    if (info == null) dash.noSystemPartition("Unknown");
                     updateStatusTitle.setText("Error");
                     M3.setBadge(this, updateBadge, "Error", M3.BADGE_ERROR);
                 });
@@ -833,7 +650,7 @@ public class MainActivity extends Activity {
         if (!"ok".equals(i.hook)) sb.append("\n⚠ Boot hook missing: update once with the USB stick (menu 1).");
         if (!i.last.isEmpty()) sb.append("\nLast result: ").append(i.last);
         M3.symbols(laptopView, sb.toString());
-        showSystemPartition();
+        dash.showSystemPartition(info);
         String v = Updater.installedGoogleVersion(i);
         googleTitle.setText("Googlebook OS " + Feed.googleName(v, i.googleBuild));
         googleDetail.setText(v != null ? "Version " + v : "Version unknown");
@@ -1046,6 +863,7 @@ public class MainActivity extends Activity {
             reportDialog.setOnDismissListener(null);
             reportDialog.dismiss();
         }
+        if (dash != null) dash.close();
         super.onDestroy();
     }
 

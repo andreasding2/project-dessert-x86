@@ -42,7 +42,10 @@ chk "  for the first card, with its own settings" "$D/logs/boot-7/mixer.txt" "am
 
 # ---- which card? The first one that is more than the sound of an HDMI output --------------------------------------------------
 sed -n '/^# --- audio card selection/,/^# --- end audio card selection ---/p' "$H" > "$W/cardsel.sh"
+sed -n '/^dessert_dmi() {/p; /^dessert_pixel_slate() {/,/^}/p' "$H" >> "$W/cardsel.sh"
 . "$W/cardsel.sh"
+DESSERT_DMI_DIR=$W/dmi; mkdir -p "$DESSERT_DMI_DIR"
+echo Other > "$DESSERT_DMI_DIR/sys_vendor"
 # takes TITLE WANTED-ID FOLDER
 takes() {
   got=$(ASOUND=$3 dessert_audio_card | sed 's/^[^[]*\[//; s/ *\].*//')
@@ -56,6 +59,26 @@ card() {
   for codec in "$@"; do printf 'Codec: %s\nAddress: %d\n' "$codec" $k > "$W/as/card$c/codec#$k"; k=$((k + 1)); done
 }
 new() { rm -rf "$W/as"; mkdir "$W/as"; }
+new; card avsdmic avs_dmic; card avsmax98373 avs_max98373; card hdaudioB0D2 hdaudioB0D2
+echo Google > "$W/dmi/sys_vendor"; echo Nocturne > "$W/dmi/product_name"
+takes "Slate prefers the speaker card" avsmax98373 "$W/as"
+echo Other > "$W/dmi/product_name"
+takes "other models keep the usual order" avsdmic "$W/as"
+mkdir "$W/slate"
+slate_audio() {
+  ASOUND=$W/as sh "$ROOT/usb/audio/laptop.sh" "$ROOT/usb/audio/laptop_pixel_slate.txt" "$TPL" "$W/slate" avsmax98373 avs_max98373
+}
+slate_audio
+wellformed "$W/slate/audio_config.xml" "$W/slate/mixer_paths.xml"
+chk "Slate DSP latency" "$W/slate/audio_config.xml" "<DSPLatency>0</DSPLatency>"
+chk "Slate speaker" "$W/slate/audio_config.xml" "hw:avsmax98373,1"
+for i in 1 2 3; do chk "Slate HDMI $i" "$W/slate/audio_config.xml" "hw:hdaudioB0D2,$i"; done
+nochk "Slate has no headphone jack" "$W/slate/audio_config.xml" "<Headphone>"
+chk "Slate amp starts off" "$W/slate/mixer_paths.xml" 'name="Right Spk Switch" value="0"'
+chk "Slate amp enabled on playback" "$W/slate/mixer_paths.xml" 'name="Right Spk Switch" value="1"'
+new; card avsmax98373 avs_max98373; slate_audio
+nochk "Slate without HDMI" "$W/slate/audio_config.xml" "<HDMI"
+chk "Slate speaker without HDMI" "$W/slate/audio_config.xml" "hw:avsmax98373,1"
 new; card Generic 'HD-Audio Generic' 'ATI R6xx HDMI'; card Generic_1 'HD-Audio Generic' 'Realtek ALC255'
 takes "AMD: both have the same name" Generic_1 "$W/as"
 new; card NVidia 'HDA NVidia' 'Nvidia GPU 8c HDMI/DP'; card PCH 'HDA Intel PCH' 'Realtek ALC295' 'Intel Kabylake HDMI'

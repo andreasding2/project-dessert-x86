@@ -31,6 +31,17 @@ if [ -n "$V" ]; then
   mk; cp "$P" "$T/g/patched/"; cp "$V" "$A"; run ''; check "Google's SystemUI: the shipped patch applies" "[ \$(hash '$A') = \$(sed -n 's/^new //p' '$P') ]"
   mkdir "$T/again"; python3 -I "$ROOT/tools/patch_sysui_login.py" "$V" "$T/again" > /dev/null
   check "the shipped patch is what tools/patch_sysui_login.py makes" "cmp -s '$P' '$T/again/sysui-login.patch'"
+  for variant in corners login-corners; do
+    file=sysui-$variant.patch
+    check "reproducible $variant" "cmp -s '$ROOT/usb/patched/$file' '$T/again/$file'"
+    mk; cp "$T/again/"*.patch "$T/g/patched/"; cp "$V" "$A"
+    login=1; [ "$variant" != corners ] || login=0
+    ROUND_MAXIMIZED=1 WINDOW_CORNERS=1 run "$login"
+    check "real SystemUI with $variant" "[ \$(hash '$A') = \$(sed -n 's/^new //p' '$T/again/$file') ]"
+  done
+  mk; cp "$T/again/"*.patch "$T/g/patched/"; cp "$V" "$A"
+  ROUND_MAXIMIZED=1 WINDOW_CORNERS=0 run 1
+  check "global corners off, monitor login still works" "[ \$(hash '$A') = \$(sed -n 's/^new //p' '$P') ]"
   check "a patched app is refused by the patch maker" "! python3 -I '$ROOT/tools/patch_sysui_login.py' '$A' '$T/again' > /dev/null 2>&1"
 else echo "skip - no SystemUI given: the real patch is not applied here"; fi
 
