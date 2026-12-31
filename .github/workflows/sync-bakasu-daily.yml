@@ -70,6 +70,10 @@ jobs:
           OTA_PRIVATE_KEY: ${{ secrets.OTA_PRIVATE_KEY }}
         run: |
           if [ -n "$OTA_PRIVATE_KEY" ]; then
+            if printf '%s\n' "$OTA_PRIVATE_KEY" | grep -q 'ENCRYPTED PRIVATE KEY'; then
+              echo "::error::OTA_PRIVATE_KEY is passphrase-encrypted! Regenerate it with --no-passphrase (or decrypt it with openssl rsa) and update the GitHub Secret."
+              exit 1
+            fi
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
@@ -188,18 +192,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OTA_PRIVATE_KEY: ${{ secrets.OTA_PRIVATE_KEY }}
         run: |
-          printf '%s\n' "$OTA_PRIVATE_KEY" > /tmp/sysupdate-private.pem
+          printf '%s\n' "$OTA_PRIVATE_KEY" | tr -d '\r' > /tmp/sysupdate-private.pem
           chmod 600 /tmp/sysupdate-private.pem
           sh tools/make_system_update.sh pubkey /tmp/sysupdate-private.pem > /tmp/key.pub
           diff -u usb/sysupdate.pub /tmp/key.pub || {
             echo "::error::usb/sysupdate.pub does not match OTA_PRIVATE_KEY secret! Commit your matching sysupdate.pub first."
             exit 1
           }
+          HEAD_SHA=$(git rev-parse HEAD)
           sh tools/publish_system_update.sh \
             --key /tmp/sysupdate-private.pem \
+            --src usb \
+            --commit-id "$HEAD_SHA" \
             --tree usb \
+            --kernel usb/out/BOOTX64.EFI \
             --repo "$GITHUB_REPOSITORY" \
-            --commit HEAD \
             --no-super-check \
             --yes
 
