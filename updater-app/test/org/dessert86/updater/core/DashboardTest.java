@@ -36,6 +36,19 @@ public class DashboardTest {
     }
 
     public static void main(String[] a) throws Exception {
+        // ---- the Settings page's cards in columns that end at about the same height
+        int[] high = {360, 1030, 1300, 820, 420, 260, 430, 430, 300, 170, 225, 230, 560, 160, 190, 215};
+        for (int n = 1; n <= 3; n++) {
+            int[] col = Spread.columns(high, n), end = new int[n];
+            int all = 0, low = Integer.MAX_VALUE, top = 0;
+            for (int i = 0; i < high.length; i++) { end[col[i]] += high[i]; all += high[i]; }
+            for (int e : end) { low = Math.min(low, e); top = Math.max(top, e); }
+            check("spread over " + n + ": the columns differ by " + (top - low) + " of " + all / n, top - low <= all / n / 20);
+            check("spread over " + n + ": the first card is at the top left", col[0] == 0);
+        }
+        check("fewer cards than columns", java.util.Arrays.equals(Spread.columns(new int[] {10, 30}, 3), new int[] {0, 1}));
+        check("no cards", Spread.columns(new int[0], 3).length == 0);
+
         // ---- processor load from /proc/stat
         String s1 = "cpu  300 0 100 1600 0 0 0 0 0 0\ncpu0 100 0 100 800 0 0 0 0 0 0\ncpu1 200 0 0 700 100 0 0 0 0 0\nintr 5\n";
         String s2 = "cpu  450 0 150 1800 0 0 0 0 0 0\ncpu0 150 0 150 900 0 0 0 0 0 0\ncpu1 300 0 0 700 200 0 0 0 0 0\nintr 6\n";

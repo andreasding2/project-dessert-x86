@@ -13,7 +13,10 @@ final class Notifier {
     private Notifier() {}
 
     static final String CH_UPDATES = "updates", CH_PROGRESS = "progress", CH_GOOGLE = "google";
-    static final int ID_AVAILABLE = 1, ID_PROGRESS = 2, ID_DONE = 3, ID_GOOGLE = 4;
+    static final int ID_AVAILABLE = 1, ID_PROGRESS = 2, ID_DONE = 3, ID_GOOGLE = 4, ID_ALL = 5;
+    /** What a click on a notification asks MainActivity for, whatever its window showed before. */
+    static final String SHOW_UPDATES = "org.dessert86.updater.SHOW_UPDATES";
+    private static final String GROUP = "updates";
 
     static void channels(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
@@ -29,12 +32,14 @@ final class Notifier {
     }
 
     static PendingIntent openApp(Context c) {
-        Intent i = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        Intent i = new Intent(SHOW_UPDATES).setClass(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     static void cancelAvailable(Context c) {
-        c.getSystemService(NotificationManager.class).cancel(ID_AVAILABLE);
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.cancel(ID_AVAILABLE);
+        nm.cancel(ID_ALL);
     }
 
     static void show(Context c, int id, String channel, String title, String text) {
@@ -46,9 +51,24 @@ final class Notifier {
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(openApp(c))
                 .setAutoCancel(true)
+                .setGroup(GROUP)
                 .build();
         try {
-            c.getSystemService(NotificationManager.class).notify(id, n);
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            nm.notify(id, n);
+            // Two or more: Android shows them as one. Without this one it makes its own, and a click on that does nothing.
+            int others = 0;
+            for (android.service.notification.StatusBarNotification s : nm.getActiveNotifications())
+                if (s.getId() != id && (s.getId() == ID_AVAILABLE || s.getId() == ID_DONE || s.getId() == ID_GOOGLE)) others++;
+            if (others > 0) nm.notify(ID_ALL, new Notification.Builder(c, channel)
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentTitle("Dessert updates")
+                    .setContentIntent(openApp(c))
+                    .setAutoCancel(true)
+                    .setGroup(GROUP)
+                    .setGroupSummary(true)
+                    .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+                    .build());
         } catch (SecurityException e) {
             // notifications not allowed: the app shows the same on its screen
         }

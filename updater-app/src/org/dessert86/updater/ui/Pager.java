@@ -47,8 +47,7 @@ public final class Pager extends ViewGroup {
         p = Math.max(0, Math.min(getChildCount() - 1, p));
         boolean news = p != page;
         page = p;
-        if (getWidth() == 0) { show(); return; }
-        slide();
+        if (getWidth() == 0) show(); else slide();   // (not on the screen yet: onSizeChanged goes to the page)
         if (news) listener.onPage(p);
     }
 

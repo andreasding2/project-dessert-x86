@@ -10,11 +10,15 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.dessert86.updater.ui.Columns;
 import org.dessert86.updater.ui.M3;
 import org.dessert86.updater.ui.M3Theme;
 
 /** Developer settings, opened from the end of the Settings page: where updates come from, and the options of dessert.cfg that are for development. */
 public class DeveloperActivity extends Activity {
+    private static final String CHANGES = "changes";
+    private BootOptions options;
+
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -22,7 +26,8 @@ public class DeveloperActivity extends Activity {
         LinearLayout contentCol = new LinearLayout(this);
         contentCol.setOrientation(LinearLayout.VERTICAL);
         contentCol.setPadding(0, M3.dp(this, 16), 0, M3.dp(this, 24));
-        View appBar = M3.topAppBar(this, "Developer settings", R.drawable.ic_arrow_back, "Back", v -> finish());
+        ApplyBar apply = new ApplyBar(this);
+        View appBar = M3.topAppBar(this, "Developer settings", apply.status, R.drawable.ic_arrow_back, "Back", v -> finish(), apply.undo, apply.apply, apply.restart);
 
         // What this page is
         LinearLayout warnCard = M3.card(this, 24);
@@ -91,8 +96,16 @@ public class DeveloperActivity extends Activity {
         contentCol.addView(sourceCard);
         addMarginBottom(sourceCard, 16);
 
-        contentCol.addView(new BootOptions(this, true).card);
+        Columns cards = new Columns(this, 1);
+        contentCol.addView(cards);
+        options = new BootOptions(this, true, cards, 0, apply, saved == null ? null : saved.getBundle(CHANGES));
         setContentView(M3.screen(this, appBar, contentCol, 720));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBundle(CHANGES, options.changes());
     }
 
     private void addMarginBottom(View v, int dp) {

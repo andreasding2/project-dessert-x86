@@ -195,8 +195,35 @@ def steps(g):
         ns = nodes(g)
         g.screen('settings')
         check('the everyday settings', find(ns, 'Background updates') and find(ns, 'Laptop options') and not find(ns, 'Release repository'), [n[0] for n in ns])
+        check('two columns, and nothing to apply', find(ns, 'Background updates')[4] < W // 2 and not find(ns, 'Apply') and not find(ns, 'Restart now'), [n[0] for n in ns])
+        n = down_to(g, 'Round maximized windows')
+        check('a setting of the laptop', n)
+        if n:
+            tap(g, n)
+            for _ in range(3):      # the header stays when the page is scrolled
+                g.sh('input swipe %d %d %d %d 300' % (W // 2, H * 3 // 4, W // 2, H // 3))
+            time.sleep(2)
+            ns = nodes(g)
+            g.screen('settings-apply')
+            n = [x for x in ns if x[0] == 'Apply']
+            check('a change: Apply is in the header', n and n[0][7] < H // 5 and find(ns, '1 change not applied yet') and find(ns, 'Undo'), [x[0] for x in ns])
+            tap(g, n[0] if n else (0,) * 8)
+            for _ in range(10):
+                time.sleep(1)
+                if find(nodes(g), 'Restart now'):
+                    break
+            ns = nodes(g)
+            g.screen('settings-restart')
+            n = find(ns, 'Restart now')
+            check('saved: Restart now is in the header', n and n[7] < H // 5 and not [x for x in ns if x[0] == 'Apply'], [x[0] for x in ns])
+            check('and in dessert.cfg', 'ROUND_MAXIMIZED=1' in g.sh('grep -h ^ROUND_MAXIMIZED /postinstall/dessert/dessert.cfg'))
+            tap(g, find(ns, 'Dashboard'))
+            check('the other pages show it too', find(nodes(g), 'Restart now'))
+            g.screen('dashboard-restart')
+            tap(g, [x for x in nodes(g) if x[0] == 'Settings'][-1])
+            time.sleep(2)
         n = None
-        for _ in range(30):     # (the end of the left column, which can be shorter than the right one: slow swipes, so that it does not fly past)
+        for _ in range(30):     # (the end of a column: slow swipes, so that it does not fly past)
             n = [x for x in nodes(g) if x[0] == 'Developer settings' and x[7] - x[5] > 0]
             if len(n) > 1:
                 break

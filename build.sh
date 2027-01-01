@@ -113,8 +113,8 @@ KSUD=lib/x86_64/libksud.so;                                 KSUD_SHA=6d04fdfb273
 # The Dessert Toolbox app (updater-app/, signed with the project's key, so only the maintainer can build it): without it an install gets no
 # updates. A usb/dessert86-updater.apk built here (updater-app/build.sh) is used as it is; a new app version = a new dessert-toolbox-rN release
 # and these pins (tools/publish_system_update.sh warns when the app it publishes is not the pinned one).
-REL_TOOLBOX=https://github.com/Stark869/project-dessert-x86/releases/download/dessert-toolbox-r7
-TOOLBOX_APK=dessert-toolbox-3.0-r7.apk;                         TOOLBOX_SHA=88bdf60b1f8794c33953c4fb9ded12c2c53f167fbb595298a55a3ff07a987a34
+REL_TOOLBOX=https://github.com/Stark869/project-dessert-x86/releases/download/dessert-toolbox-r8
+TOOLBOX_APK=dessert-toolbox-3.1-r8.apk;                         TOOLBOX_SHA=e13d9a41f7068a879094aea5561e0041a41bc4766c5438172ce63d31a6ba8970
 # Intel's public IPU6 camera pack (tools/ipu6hal/build_public_pack.sh: Intel's HAL, libraries and tuning from Intel's public repositories,
 # redistributable): usb/ipu6pub/ gets its root.tgz and licences, for MIPI cameras on IPU6 laptops other than the 7320
 # (installer/bin/ipu6-intel-camera.sh). Optional: without it those cameras stay off.

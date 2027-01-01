@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
 
     // The home's pages
     private static final int DASHBOARD = 0, UPDATES = 1, SETTINGS = 2;
-    private static final String PAGE = "page";
+    private static final String PAGE = "page", CHANGES = "changes";
     private Dashboard dash;
     private Pager pager;
     private SettingsPage settings;
@@ -90,7 +90,8 @@ public class MainActivity extends Activity {
         int first = saved != null ? saved.getInt(PAGE, DASHBOARD) : pageFor(getIntent());
 
         // ---------------------------------------------------------------- Top app bar (fixed, M3.screen)
-        View appBar = M3.topAppBar(this, "Dessert Toolbox", 0, null, null);
+        ApplyBar apply = new ApplyBar(this);
+        View appBar = M3.topAppBar(this, "Dessert Toolbox", apply.status, 0, null, null, apply.undo, apply.apply, apply.restart);
 
         boolean wide = M3.wide(this);
         columnsShown = M3.columns(this);
@@ -415,7 +416,7 @@ public class MainActivity extends Activity {
         }
 
         // Content up to 1440dp wide on a laptop (two columns), 840dp on a medium window
-        settings = new SettingsPage(this, set, wide);
+        settings = new SettingsPage(this, set, apply, saved == null ? null : saved.getBundle(CHANGES));
         pager = new Pager(this, first, this::turned);
         pageBar = new FloatingBar(this, pager, new String[] {"Dashboard", "Updates", "Settings"}, new int[] {R.drawable.ic_dashboard, R.drawable.ic_updates, R.drawable.ic_settings});
         setContentView(M3.pagedScreen(this, appBar, pageBar, pager, wide ? 1440 : (M3.medium(this) ? 840 : 600), home, root, set));
@@ -428,6 +429,7 @@ public class MainActivity extends Activity {
         Notifier.cancelAvailable(this);
         refresh(false);
         ui.postDelayed(dash::load, 300);
+        ui.postDelayed(settings::shown, 600);   // its cards are in their places before the page is opened
     }
 
     private void turned(int page) {
@@ -445,6 +447,7 @@ public class MainActivity extends Activity {
 
     /** The launcher icon (the alias) opens the dashboard; a notification and Android's Settings > Software update name this activity: updates. */
     private int pageFor(Intent i) {
+        if (i != null && Notifier.SHOW_UPDATES.equals(i.getAction())) return UPDATES;
         return i != null && i.getComponent() != null && MainActivity.class.getName().equals(i.getComponent().getClassName()) ? UPDATES : DASHBOARD;
     }
 
@@ -459,6 +462,7 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt(PAGE, pager.page());
+        out.putBundle(CHANGES, settings.changes());
     }
 
     private LinearLayout column(View... cards) {

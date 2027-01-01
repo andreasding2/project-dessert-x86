@@ -180,7 +180,8 @@ public final class M3 {
         final boolean[] lifted = {false};
         final ValueAnimator[] run = {null};
         final Runnable lift = () -> {
-            boolean up = scrolls[pager == null ? 0 : pager.page()].getScrollY() > 0;
+            boolean up = scrolls[pager == null ? 0 : pager.page()].getScrollY() > 0
+                    || (appBar.getTag() instanceof View && ((View) appBar.getTag()).getVisibility() == View.VISIBLE);
             if (up == lifted[0]) return;
             lifted[0] = up;
             if (run[0] != null) run[0].cancel();
@@ -215,7 +216,10 @@ public final class M3 {
             scrolls[i] = scroll;
             if (pager != null) pager.addView(scroll);
         }
-        if (pager != null) pager.onSettled(lift);
+        if (pager != null) {
+            pager.onSettled(lift);
+            appBar.getViewTreeObserver().addOnGlobalLayoutListener(lift::run);   // (its line under the title comes and goes)
+        }
         View body = scrolls[0];
         final FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         if (pager != null) {
@@ -256,6 +260,11 @@ public final class M3 {
      * navIcon 0 = none.
      */
     public static LinearLayout topAppBar(Context c, String title, int navIcon, String navDesc, View.OnClickListener onNav, View... actions) {
+        return topAppBar(c, title, null, navIcon, navDesc, onNav, actions);
+    }
+
+    /** under: a line below the title, or null. */
+    public static LinearLayout topAppBar(Context c, String title, View under, int navIcon, String navDesc, View.OnClickListener onNav, View... actions) {
         LinearLayout bar = new LinearLayout(c);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -271,7 +280,17 @@ public final class M3 {
         t.setAccessibilityHeading(true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (navIcon != 0) tlp.setMarginStart(dp(c, 4));
-        bar.addView(t, tlp);
+        if (under == null) {
+            bar.addView(t, tlp);
+        } else {
+            LinearLayout both = new LinearLayout(c);
+            both.setOrientation(LinearLayout.VERTICAL);
+            both.addView(t);
+            both.addView(under);
+            bar.addView(both, tlp);
+            bar.setTag(under);   // (frame: the header is solid while this line is there)
+            bar.setPaddingRelative(bar.getPaddingStart(), 0, dp(c, marginDp(c)), 0);   // its buttons end where the cards end
+        }
         for (View v : actions) bar.addView(v);
         return bar;
     }

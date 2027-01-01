@@ -1,6 +1,7 @@
 package org.dessert86.updater;
 
 import android.app.Activity;
+import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -29,7 +30,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * A card on the Settings page and one on the Developer settings page (CfgOptions.isDevelopment): the dessert.cfg options
+ * The cards on the Settings page and on the Developer settings page (CfgOptions.isDevelopment), one for each group: the dessert.cfg options
  * tagged with "#@" lines (usb/dessert.cfg, shipped as dessert.cfg.default), read and written through the root service (sysupdate.sh
  * cfg-read / cfg-write, which checks every value again). Design: docs/superpowers/specs/2026-12-02-dessert-cfg-editor-design.md.
  */
@@ -37,61 +38,60 @@ final class BootOptions {
     private final Activity a;
     /** This card shows the options for development; else all the others. */
     private final boolean dev;
-    final LinearLayout card;
-    private final LinearLayout body, restartCard;
-    private final Button save, undo;
-    private final TextView msg;
+    /** Where the cards go, and after how many of the page's own. */
+    private final ViewGroup page;
+    private final int at;
+    private final ApplyBar bar;
+    private final List<View> cards = new ArrayList<>();
     private CfgOptions.Parsed parsed;
     /** The value each shown option had when the screen was drawn, and the user's changes that differ from it. */
     private final Map<String, String> loaded = new LinkedHashMap<>(), edits = new LinkedHashMap<>();
     /** Changed text values that their pattern refuses (they block Save). */
     private final Set<String> invalid = new HashSet<>();
     private boolean busy;
+    /** Changes from before the window was made again (another size, another theme), until they are drawn. */
+    private final Map<String, String> kept = new LinkedHashMap<>();
 
-    BootOptions(Activity a, boolean dev) {
+    BootOptions(Activity a, boolean dev, ViewGroup page, int at, ApplyBar bar, Bundle saved) {
         this.a = a;
         this.dev = dev;
-        card = M3.card(a, 24);
-        TextView title = M3.titleLarge(a, dev ? "Development options" : "Laptop options");
-        title.setPadding(0, 0, 0, M3.dp(a, 4));
-        card.addView(title);
-        TextView intro = M3.body(a, "Saved in dessert.cfg on this laptop. Changes apply the next time it starts.");
-        intro.setPadding(0, 0, 0, M3.dp(a, 8));
-        card.addView(intro);
-
-        body = new LinearLayout(a);
-        body.setOrientation(LinearLayout.VERTICAL);
-        card.addView(body);
-
-        ViewGroup row = M3.buttonRow(a);
-        row.setPadding(0, M3.dp(a, 12), 0, 0);
-        save = M3.filledButton(a, "Save", v -> save());
-        undo = M3.outlinedButton(a, "Undo changes", v -> draw());
-        row.addView(save);
-        row.addView(undo);
-        card.addView(row);
-        msg = M3.bodySmall(a, "");
-        msg.setPadding(0, M3.dp(a, 8), 0, 0);
-        msg.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        card.addView(msg);
-
-        restartCard = M3.card(a, 16);
-        restartCard.setBackground(M3.roundRectBorder(M3Theme.warningContainer(a), M3Theme.warning(a), M3.dp(a, 1), M3.dp(a, 16)));
-        TextView rt = M3.titleMedium(a, "Restart to apply");
-        rt.setTextColor(M3Theme.onWarningContainer(a));
-        restartCard.addView(rt);
-        TextView rb = M3.bodySmall(a, "The new settings are used the next time the laptop starts.");
-        rb.setTextColor(M3Theme.onWarningContainer(a));
-        rb.setPadding(0, M3.dp(a, 4), 0, M3.dp(a, 4));
-        restartCard.addView(rb);
-        restartCard.addView(M3.tonalButton(a, "Restart now", v -> confirmRestart()));
-        restartCard.setVisibility(View.GONE);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.topMargin = M3.dp(a, 12);
-        card.addView(restartCard, rlp);
-
+        this.page = page;
+        this.at = at;
+        this.bar = bar;
+        if (saved != null) for (String k : saved.keySet()) kept.put(k, saved.getString(k));
+        bar.actions(this::draw, this::save);
         load();
     }
+
+    /** The changes that are not saved, for the next window. */
+    Bundle changes() {
+        Bundle b = new Bundle();
+        for (Map.Entry<String, String> e : (parsed == null ? kept : edits).entrySet()) b.putString(e.getKey(), e.getValue());
+        return b;
+    }
+
+    private void clear() {
+        for (View v : cards) page.removeView(v);
+        cards.clear();
+    }
+
+    private void add(View card) {
+        page.addView(card, at + cards.size());
+        cards.add(card);
+    }
+
+    private LinearLayout card(String label, String title) {
+        LinearLayout c = M3.card(a, 24);
+        c.addView(M3.eyebrow(a, label));
+        TextView t = M3.titleLarge(a, title);
+        t.setAccessibilityHeading(true);
+        t.setPadding(0, M3.dp(a, 4), 0, M3.dp(a, 8));
+        c.addView(t);
+        add(c);
+        return c;
+    }
+
+    private String label() { return dev ? "Development options" : "Laptop options"; }
 
     // ---------------------------------------------------------------- loading and drawing
     /** Reads the options again, unless there are changes that are not saved yet. */
@@ -103,7 +103,8 @@ final class BootOptions {
         busy = true;
         refreshButtons();
         if (parsed == null) {
-            body.removeAllViews();
+            clear();
+            LinearLayout body = card(label(), "On this laptop");
             android.widget.ProgressBar pb = M3.progressBar(a);
             pb.setIndeterminate(true);
             LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, M3.dp(a, 4));
@@ -141,8 +142,8 @@ final class BootOptions {
 
     /** A message instead of the controls (live USB, an older system, an error). */
     private void showOnly(String text) {
-        body.removeAllViews();
-        body.addView(M3.body(a, text));
+        clear();
+        card(label(), "On this laptop").addView(M3.body(a, text));
         parsed = null;
         loaded.clear();
         edits.clear();
@@ -153,7 +154,7 @@ final class BootOptions {
     /** (Re)draws the controls from the last answer; drops unsaved changes. */
     private void draw() {
         if (parsed == null) return;
-        body.removeAllViews();
+        clear();
         loaded.clear();
         edits.clear();
         invalid.clear();
@@ -165,19 +166,17 @@ final class BootOptions {
             groups.get(g).add(o);
         }
         if (!dev) addRestore();   // (it restores all of them)
-        if (groups.isEmpty()) body.addView(M3.body(a, "There are no such options for this laptop."));
-        boolean first = true;
+        if (groups.isEmpty()) card(label(), "On this laptop").addView(M3.body(a, "There are no such options for this laptop."));
         for (Map.Entry<String, List<CfgOptions.Option>> g : groups.entrySet()) {
-            TextView eb = M3.eyebrow(a, g.getKey());
-            eb.setAccessibilityHeading(true);
-            eb.setPadding(0, M3.dp(a, first ? 8 : 24), 0, M3.dp(a, 4));
-            body.addView(eb);
-            first = false;
+            LinearLayout body = card(label(), g.getKey());
             for (CfgOptions.Option o : g.getValue()) {
-                loaded.put(o.key, CfgOptions.value(parsed, o));
-                body.addView(control(o, CfgOptions.value(parsed, o)));
+                String value = CfgOptions.value(parsed, o), change = kept.get(o.key);
+                loaded.put(o.key, value);
+                if (change != null && !change.equals(value) && CfgOptions.check(o, change) == null) edits.put(o.key, value = change);
+                body.addView(control(o, value));
             }
         }
+        kept.clear();
         refreshButtons();
     }
 
@@ -204,16 +203,14 @@ final class BootOptions {
         b.setPadding(0, M3.dp(a, 4), 0, M3.dp(a, 4));
         c.addView(b);
         ViewGroup row = M3.buttonRow(a);
-        Button restore = M3.filledButton(a, "Restore", v -> run("cfg-restore", null, "✓ Restored."));
+        Button restore = M3.filledButton(a, "Restore", v -> run("cfg-restore", null, true));
         restore.setEnabled(!busy);
         row.addView(restore);
-        Button keep = M3.outlinedButton(a, "Keep current", v -> run("cfg-restore-dismiss", null, "Kept the current boot options."));
+        Button keep = M3.outlinedButton(a, "Keep current", v -> run("cfg-restore-dismiss", null, false));
         keep.setEnabled(!busy);
         row.addView(keep);
         c.addView(row);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.bottomMargin = M3.dp(a, 12);
-        body.addView(c, clp);
+        add(c);
     }
 
     private CfgOptions.Option option(String key) {
@@ -309,31 +306,27 @@ final class BootOptions {
             err.setText(why == null ? "" : "This value " + why + ".");
             err.setVisibility(why == null ? View.GONE : View.VISIBLE);
         }
-        if (edits.containsKey(key)) msg.setText("");   // (a spinner reports its first selection after drawing: keep "Saved" then)
         refreshButtons();
     }
 
     private void refreshButtons() {
-        M3.setButtonEnabled(save, !busy && parsed != null && !edits.isEmpty() && invalid.isEmpty());
-        M3.setButtonEnabled(undo, !busy && !edits.isEmpty());
+        bar.set(parsed == null ? 0 : edits.size(), !invalid.isEmpty(), busy);
     }
 
     // ---------------------------------------------------------------- saving and restarting
     private void save() {
         if (edits.isEmpty() || !invalid.isEmpty()) return;
-        run("cfg-write", CfgOptions.changesText(new LinkedHashMap<>(edits)), "✓ Saved.");
+        run("cfg-write", CfgOptions.changesText(new LinkedHashMap<>(edits)), true);
     }
 
     /**
      * A root request that changes dessert.cfg (or, cfg-restore-dismiss, only sets the saved copy aside) and answers like cfg-read.
-     * text: the cfg-write changes file, else null.
+     * text: the cfg-write changes file, else null. restart: what it changed is used from the next start on.
      */
-    private void run(final String action, final String text, final String okMsg) {
+    private void run(final String action, final String text, final boolean restart) {
         if (busy) return;
         busy = true;
         refreshButtons();
-        msg.setTextColor(M3Theme.onSurfaceVariant(a));
-        msg.setText(text != null ? "Saving …" : "Working …");
         if (text == null) draw();   // (redraws the restore card with its buttons disabled; also drops unsaved changes)
         new Thread(() -> {
             String error = null;
@@ -360,27 +353,14 @@ final class BootOptions {
             a.runOnUiThread(() -> {
                 busy = false;
                 if (err != null) {
-                    msg.setTextColor(M3Theme.error(a));
-                    msg.setText(err);
                     if (text == null) draw(); else refreshButtons();
+                    bar.failed(err);
                     return;
                 }
                 parsed = res;
                 draw();
-                msg.setTextColor(M3Theme.success(a));
-                M3.symbols(msg, okMsg);
-                if (!action.equals("cfg-restore-dismiss")) restartCard.setVisibility(View.VISIBLE);
+                if (restart) bar.saved();
             });
         }).start();
-    }
-
-    private void confirmRestart() {
-        M3.dialog(a, "Restart the laptop now?", "Save your work in other apps first.", "Restart", () -> new Thread(() -> {
-            try {
-                Root.call(a, "reboot", null, null);
-            } catch (Exception e) {
-                a.runOnUiThread(() -> { msg.setTextColor(M3Theme.error(a)); msg.setText("Restart failed: " + e.getMessage()); });
-            }
-        }).start(), "Cancel");
     }
 }
