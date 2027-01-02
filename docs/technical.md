@@ -45,6 +45,7 @@ What works for users is in the README's [table](../README.md#-what-works). This 
 | Graphics, Intel 4th and 5th gen | Mesa's hasvk, [below](#4th-and-5th-gen-intel-haswell-broadwell-experimental) |
 | Colours | The kernel ignores the colour curves Google's composer sends: they are made for another driver and turn black into grey |
 | Colour depth | `COLOR_DEPTH=8` or `10`: Google's composer never asks a screen for fewer bits per colour, so the kernel limits it (`color_depth` in `kernel/small_changes.py`) |
+| Ultrawide monitor | `ULTRAWIDE_HDMI=1`: 3440x1440 at 50 Hz on Intel's HDMI output, which up to the 9th generation is too slow for 60 Hz (`ultrawide` in `kernel/small_changes.py`) |
 | Night Light | Tinted while drawing, as the kernel ignores the display's own way. `NIGHTLIGHT_FIX`, after [gbos86-nightlight-fix](https://github.com/VigneshVijayK/gbos86-nightlight-fix) |
 | Sound | Intel HDA and SOF/SoundWire, AMD ACP. `hook.sh` writes Google's sound configuration for the card that is there |
 | Wi-Fi, Bluetooth | Linux drivers and firmware: Intel, Realtek, MediaTek, Qualcomm, Broadcom, Marvell |
@@ -120,6 +121,25 @@ is installed at the first start and decides which apps may use `su`, with `lib/x
 With `CONFIG_KSU_MULTI_MANAGER_SUPPORT=y`, the kernel accepts BakaSU, official KernelSU, and KOWSU manager signatures.
 `KSU_MANAGER=0` leaves the app out. Since Linux 6.9 system calls no longer go through a table that could be changed; BakaSU then
 changes the code that chooses (`CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER`).
+
+#### An app has root, but says it has not
+
+Nobody signs in to user 0 on this system. Google keeps it for the system itself, and you are user 10. Some root apps start a helper
+that runs as user 0 and looks for the app there. It does not find it, and the app says that root was refused or that its helper could not
+start. InstallerX and Shizuku are examples. KernelSU is not the cause.
+
+In a root terminal, this makes such an app known to user 0. Then close the app and open it again:
+
+```sh
+pm install-existing --user 0 com.rosan.installer.x.revived
+```
+
+Put the name of your app's package there; for Shizuku it is `moe.shizuku.privileged.api`. This does not help an app whose helper sends its
+answer as a broadcast, because that does not cross from user 0 to user 10. InstallerX's own root mode is one of those, and only its
+developers can change that.
+
+Your files are in `/data/media/10`. To see USB drives in a root terminal, set the terminal's mount namespace to Global in KernelSU (App
+Profile).
 
 ## Tested laptops
 

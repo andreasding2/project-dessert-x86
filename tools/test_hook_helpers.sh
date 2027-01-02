@@ -57,6 +57,12 @@ is "touchpad settings: Dragonfly Chromebook" "$(dessert_touchpad_lines 04f3:323b
 is "touchpad settings: Dragonfly Chromebook, no quick flicks" "$(TOUCHPAD_FLICK=0 dessert_touchpad_lines 04f3:323b | wc -l)" 8
 is "touchpad settings: Elantech on PS/2" "$(TOUCHPAD_FLICK=0 dessert_touchpad_lines 0002:000e | tr '\n' ' ')" \
   "gestureProp.Tap_Minimum_Pressure = 10.0 gestureProp.Palm_Width = 29.0 "
+is "touchpad settings: no pressure setting for a touchpad without pressure" "$(dessert_touchpad_lines 27c6:0d43 | grep -c Pressure)" 0
+eval "$(fn dessert_touchpad_event)"
+printf '%s\n' 'I: Bus=0018 Vendor=27c6 Product=0d43 Version=0100' 'N: Name="VEN_27C6:00 27C6:0D43 Mouse"' 'H: Handlers=mouse0 event5 ' '' \
+  'I: Bus=0018 Vendor=27c6 Product=0d43 Version=0100' 'N: Name="VEN_27C6:00 27C6:0D43 Touchpad"' 'H: Handlers=mouse1 event6 ' > "$T/inputs-3520"
+is "touchpad: the one to record, not its mouse" "$(INPUTS=$T/inputs-3520 dessert_touchpad_event 27c6:0d43)" /dev/input/event6
+is "touchpad: nothing to record" "$(INPUTS=$T/inputs-3520 dessert_touchpad_event 27c6:0d53)" ""
 is "touchpad settings: Elantech on PS/2, with quick flicks" "$(dessert_touchpad_lines 0002:000e | wc -l)" 4
 
 # the part of hook.sh that writes the files, with the switch on and off
@@ -76,5 +82,15 @@ is "colour depth: 8" "$(depth 8)" "8/1"
 is "colour depth: 10" "$(depth 10)" "10/1"
 is "colour depth: nonsense is refused" "$(depth 7)" "/1"
 is "colour depth: old kernel" "$(depth 8 "$T/none/x")" "/1"
+
+eval "$(fn dessert_ultrawide)"
+wide() { rm -rf "$T/mod"; for m in $2; do mkdir -p "$T/mod/$m/parameters"; echo N > "$T/mod/$m/parameters/dessert_ultrawide"; done; : > "$T/log"
+  (log() { echo "$*" >> "$T/log"; }; ULTRAWIDE_MODULES=$T/mod; ULTRAWIDE_HDMI=$1; dessert_ultrawide); echo "$(cat "$T"/mod/*/parameters/* 2>/dev/null | tr -d '\n')/$(grep -c offered "$T/log")/$(wc -l < "$T/log")"; }
+is "ultrawide: off" "$(wide 0 i915)" "N/0/0"
+is "ultrawide: not set" "$(wide '' i915)" "N/0/0"
+is "ultrawide: i915" "$(wide 1 i915)" "1/1/1"
+is "ultrawide: xe" "$(wide 1 xe)" "1/1/1"
+is "ultrawide: both" "$(wide 1 'i915 xe')" "11/1/1"
+is "ultrawide: no switch" "$(wide 1 '')" "/0/1"
 echo "$n checks, $fail failed"
 [ $fail = 0 ] && echo HOOK_HELPERS_PASS

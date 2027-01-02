@@ -45,9 +45,9 @@ can't be shared.
 1. Download the repository (**Code → Download ZIP**, then extract it) or `git clone` it.
 2. Double-click **`build.cmd`**. No admin rights needed. If the PC has no Python, it offers to install it from python.org for
    your user only (about 30 MB, signature checked).
-3. Pick the **standard image**. The result is `dist\Dessert86-YYYYMMDD.img`.
+3. In the window, keep **USB installer** and press **Next**, then **Build**. The result is `dist\Dessert86-YYYYMMDD.img`.
 
-Or from a Command Prompt, without the menu:
+Or from a Command Prompt, without the window (`build.cmd --text` asks in text):
 
 ```bat
 build.cmd --standard
@@ -268,6 +268,7 @@ Also used, with thanks:
 - [SELinux blocking](docs/selinux-enforce.md) (beta): how to turn it on, when it turns itself off, and its limits
 - [System updates](docs/system-update.md): how the Dessert Toolbox finds, checks and installs updates
 - [Icon packs](docs/icon-packs.md): how they work with Google's launcher
+- [PC Cast](docs/pc-cast.md): see and control the laptop from your phone, a guide with pictures
 - [`porting.md`](porting.md): moving to a new Googlebook OS build
 - [`HANDOFF.md`](HANDOFF.md): rules, traps and open questions for people who change the code
 - Community: [Discord](https://discord.gg/GzF5mC4rzY)
